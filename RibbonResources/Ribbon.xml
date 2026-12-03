@@ -1,0 +1,80 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<customUI xmlns='http://schemas.microsoft.com/office/2009/07/customui' loadImage='LoadImage'>
+	<ribbon>
+		<tabs>
+			<tab id='tab1' label='LL-excel'>
+				<group id='group1' label='从表格到autocad图形'>
+					<button id='button2' 
+							label='点' 
+							onAction='addpoints' 
+							image='points' size='large' 
+							supertip="数据格式规范（选区至少2列）：&#10;第 1 列：北方向坐标 (N)&#10;第 2 列：东方向坐标 (E)&#10;第 3 列：高程 (Z) (可选)" />
+					<button id='button3'
+							label='单行文字'
+							onAction='addtexts'
+							image='text'
+							size='large'
+							screentip="功能：在 AutoCAD 中批量绘制文字"
+							supertip="数据格式规范（前 3 列必选）：&#10;  • 第 1 列：文字内容 (Text)&#10;  • 第 2 列：北方向坐标 (N)&#10;  • 第 3 列：东方向坐标 (E)&#10;  • 第 4 列：文字高度 (可选)&#10;  • 第 5 列：旋转角度 (可选)" />
+
+					<!-- 绘制多段线按钮 -->
+					<button id='button4'
+							label='多段线'
+							onAction='addpolylines'
+							image='polyline'
+							size='large'
+							screentip="功能：将选区内的点顺序连接为多段线"
+							supertip="数据格式规范（至少 2 列）：&#10;  • 第 1 列：北方向坐标 (N)&#10;  • 第 2 列：东方向坐标 (E)&#10;  • 第 3 列：高程 (Z) (可选，整条线以此高程为准)" />
+
+					<!-- 绘制圆按钮 -->
+					<button id='button5'
+							label='圆'
+							onAction='addcircles'
+							image='circle'
+							size='large'
+							screentip="功能：在 AutoCAD 中批量绘制圆"
+							supertip="数据格式规范（前 3 列必选）：&#10;  • 第 1 列：圆心 N 坐标&#10;  • 第 2 列：圆心 E 坐标&#10;  • 第 3 列：圆半径 (Radius)&#10;  • 第 4 列：圆心 Z 坐标 (可选)" />
+					<!-- 绘制横断面及土方计算书按钮 -->
+					<button id='btnDrawSections'
+							label='绘制横断面'
+							onAction='drawsections'
+							image='terrain_hdm'
+							size='large'
+							screentip="功能：在 AutoCAD 中批量绘制横断面图及土方计算书"
+							supertip="操作步骤（请先打开 AutoCAD 软件）：&#10;  • 第 1 步：框选基准线起终点坐标（2行2列：X1, Y1 / X2, Y2）&#10;  • 第 2 步：框选测量点集（至少 3 列：X, Y, Z）&#10;  • 第 3 步：框选待绘图的桩号列（自动提取该工作表名作为计算书标题）&#10;说明：无匹配测点的桩号面积自动记为 0，长按 ESC 键可强制中止。" />
+
+				
+					<separator id="sepRoadHdm" />
+					<button id="btnRoadHdm"
+							label="公路横断面"
+							onAction="drawroadsections"
+							
+							image="road_hdm"
+							size="large"
+							screentip="功能：根据14张公路配置表绘制横断面图及填挖清计算书"
+							supertip="操作说明（请先打开 AutoCAD）：&#10;  • 自动读取当前打开的Excel项目表（或弹窗选择.xlsx）&#10;  • 自动读取当前单元格所在列的桩号（也支持鼠标框选多个桩号）&#10;  • 长按 ESC 键可强制中止绘图。" />
+					<button id="btnReloadHdm"
+							label="刷新项目缓存"
+							onAction="reloadhdmcache"
+							image="reload"
+							size="large"
+							supertip="修改表格中的平曲线、板块、边坡等数据后，点击重新加载内存缓存。" />
+					<button id="btnBatchPlot"
+							label="批量打印"
+							onAction="batchplot"
+							imageMso="FilePrint"
+							size="large"
+							screentip="功能：自动识别 AutoCAD 模型空间中的图框并批量输出多页 PDF 或打印"
+							supertip="操作说明（请先打开包含图框的 AutoCAD 图纸）：&#10;  • 默认自动识别【HDM_图框】图层的外框（自动过滤嵌套内框）&#10;  • 支持自动合并为单个多页 PDF 图册或直接发送至实体打印机&#10;  • 长按 ESC 键可随时安全中止打印。" />
+					<button id="btnJsStudio"
+							label="JS脚本台"
+							onAction="openjsstudio"
+							imageMso="MacroPlay"
+							size="large"
+							screentip="功能：JavaScript 二次开发工作台"
+							supertip="支持直接编写/加载 .js 脚本调用横断面算量、读写Excel选区、向AutoCAD/DXF/SVG画图，也支持在单元格写 =LL_JS() 公式。" />
+				</group>
+			</tab>
+		</tabs>
+	</ribbon>
+</customUI>

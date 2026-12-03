@@ -1,0 +1,43 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFrameworks>net8.0-windows</TargetFrameworks>
+		<ExcelAddInFileName>LL</ExcelAddInFileName>
+
+		<!-- Excel 加载项显示名称 -->
+		<ExcelAddInName>刘建华</ExcelAddInName>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<UseWindowsForms>true</UseWindowsForms>
+		<Nullable>enable</Nullable>
+		<LangVersion>latest</LangVersion>
+		<ExcelAddInInclude>Jint.dll</ExcelAddInInclude>
+	 
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(TargetFramework)'=='net48'">
+		<ExcelAddInInclude>ExcelDna.IntelliSense.dll</ExcelAddInInclude>
+
+	</PropertyGroup>
+	<ItemGroup>
+		<PackageReference Include="ExcelDna.AddIn" Version="1.8.0" />
+		<PackageReference Include="ExcelDna.IntelliSense" Version="1.8.0" />
+		<PackageReference Include="ExcelDna.Interop" Version="15.0.1" />
+		<PackageReference Include="Jint" Version="4.1.0" />
+	</ItemGroup>
+	<ItemGroup>
+	  <Compile Update="RibbonResources.Designer.cs">
+	    <DesignTime>True</DesignTime>
+	    <AutoGen>True</AutoGen>
+	    <DependentUpon>RibbonResources.resx</DependentUpon>
+	  </Compile>
+	</ItemGroup>
+	<ItemGroup>
+	  <EmbeddedResource Update="RibbonResources.resx">
+	    <Generator>PublicResXFileCodeGenerator</Generator>
+	    <LastGenOutput>RibbonResources.Designer.cs</LastGenOutput>
+	  </EmbeddedResource>
+	</ItemGroup>
+	
+	
+	
+</Project>
