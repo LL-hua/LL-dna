@@ -1,0 +1,1 @@
+dotnet clean LLexcel.csproj -c Release && dotnet build LLexcel.csproj -c Release

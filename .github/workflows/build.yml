@@ -1,0 +1,64 @@
+name: Build & Release Excel-DNA AddIn (.xll)
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: 1. 拉取仓库代码
+        uses: actions/checkout@v4
+
+      - name: 2. 安装 .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: 3. 还原与编译 Release 版 .xll
+        run: dotnet build LLexcel.csproj -c Release
+
+      - name: 4. 整理单文件打包版插件
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Get-ChildItem "bin/Release" -Recurse -Filter "*.xll" | Where-Object { $_.Name -like "*64*" } | Select-Object -First 1 | Copy-Item -Destination "dist/LL-AddIn64.xll"
+          Get-ChildItem "bin/Release" -Recurse -Filter "*.xll" | Where-Object { $_.Name -notlike "*64*" } | Select-Object -First 1 | Copy-Item -Destination "dist/LL-AddIn32.xll"
+          Get-ChildItem dist
+
+      - name: 5. 上传构建产物 (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: LL-ExcelAddIn-x64
+          path: dist/*.xll
+
+      - name: 5.5 清理旧版 latest 标签确保附件最新
+        shell: pwsh
+        run: gh release delete latest --yes --cleanup-tag 2>$null; exit 0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 6. 自动发布到 GitHub Releases（免登录永久直链下载）
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: LL-dna 最新正式版 (.xll)
+          body: |
+            ### 📥 免登录直接下载
+            - **64位 Excel（推荐）**：直接点击下方 **`LL-AddIn64.xll`** 下载
+            - **32位 Excel**：直接点击下方 **`LL-AddIn32.xll`** 下载
+
+            > **使用说明**：将下载的 `.xll` 文件与项目配置文件（如 `73公里.xlsx`）放在同一个文件夹内，双击 `.xll` 即可在 Excel 中使用。
+          files: |
+            dist/LL-AddIn64.xll
+            dist/LL-AddIn32.xll
+          prerelease: false
+          overwrite_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
