@@ -178,27 +178,34 @@ namespace LLexcel
                         allSections.Add((qk, area, matched));
                     }
 
-                    // 后台 STA 线程安全绘图（断面图 + 右侧土方计算书）
+                    // 后台 STA 线程安全绘图（采用道路横断面同款：居中标题 + 底部地面高程/偏距资料栏 + 独立中心线 + 右侧土方计算书）
                     ExecuteDrawingTask("绘制横断面及计算书", $"完成【{targetSheetName}】共 {allSections.Count} 个断面及计算书绘制！", (ms, token) =>
                     {
                         dynamic doc = ms.Document;
+                        var cfg = HdmPlotConfig.Load();
+                        double titleH = Math.Max(0.45, cfg.ModelTitleTextHeight);
+                        double detailH = Math.Max(0.32, cfg.ModelDetailTextHeight);
+                        double bandRowH = detailH * 4.6;
 
                         string layerSection = "HDM_断面线";
                         string layerCenter = "HDM_中心线";
                         string layerText = "HDM_桩号标注";
+                        string layerBand = "HDM_资料栏";
                         string layerCalc = "HDM_计算书";
 
-                        EnsureLayer(doc, layerSection, 3); // 绿色
-                        EnsureLayer(doc, layerCenter, 1);  // 红色
-                        EnsureLayer(doc, layerText, 2);    // 黄色
-                        EnsureLayer(doc, layerCalc, 4);    // 青色
+                        EnsureLayer(doc, layerSection, 3);
+                        EnsureLayer(doc, layerCenter, 1);
+                        EnsureLayer(doc, layerText, 2);
+                        EnsureLayer(doc, layerBand, 8);
+                        EnsureLayer(doc, layerCalc, 4);
 
-                        ClearOldSectionEntities(ms, new HashSet<string> { layerSection, layerCenter, layerText, layerCalc });
+                        ClearOldSectionEntities(ms, new HashSet<string> { layerSection, layerCenter, layerText, layerBand, layerCalc });
 
                         double currentTopY = 0.0;
                         var validPts = allSections.SelectMany(s => s.pts).ToList();
                         double minLeftX = validPts.Count > 0 ? validPts.Min(p => p.offset) : -15.0;
                         double maxRightX = validPts.Count > 0 ? validPts.Max(p => p.offset) : 15.0;
+                        double headerW = Math.Max(detailH * 5.2, 2.2);
 
                         var calcRecords = new List<(double k, double area)>();
 
@@ -213,8 +220,10 @@ namespace LLexcel
                             {
                                 double minZ = sec.pts.Min(p => p.z);
                                 double maxZ = sec.pts.Max(p => p.z);
-                                double boxHeight = maxZ - minZ;
-                                double dynamicGap = Math.Max(3.0, boxHeight * 0.35);
+                                double boxHeight = Math.Max(0.5, maxZ - minZ);
+                                double secMinX = Math.Min(minLeftX, sec.pts.Min(p => p.offset));
+                                double secMaxX = Math.Max(maxRightX, sec.pts.Max(p => p.offset));
+                                double centerX = (secMinX + secMaxX) * 0.5;
 
                                 double[] vertices = new double[sec.pts.Count * 2];
                                 for (int i = 0; i < sec.pts.Count; i++)
@@ -223,63 +232,106 @@ namespace LLexcel
                                     vertices[i * 2 + 1] = currentTopY - (maxZ - sec.pts[i].z);
                                 }
 
-                                double localCenterTop = currentTopY + dynamicGap * 0.25;
-                                double localCenterBottom = currentTopY - boxHeight - dynamicGap * 0.25;
-                                double textHeight = Math.Clamp(boxHeight * 0.15, 0.8, 2.5);
-                                double[] textPos = new double[] { minLeftX - textHeight * 2.0, currentTopY - boxHeight / 2.0, 0.0 };
+                                double secBottomY = currentTopY - boxHeight;
+                                double bandTopY = secBottomY - Math.Max(0.8, detailH * 1.6);
+                                double bandBotY = bandTopY - bandRowH * 2.0;
+                                double titleY = currentTopY + Math.Max(0.8, titleH * 1.1);
+                                double dynamicGap = Math.Max(2.8, titleH * 2.5);
 
                                 double finalArea = 0.0;
                                 SafeComCall(() =>
-{
-    dynamic pline = ms.AddLightWeightPolyline(vertices);
-    pline.Closed = true;
-    pline.Layer = layerSection;
-    pline.Color = 256;
-    finalArea = sec.pts.Count >= 3 ? (double)pline.Area : 0.0;
-    dynamic cLine = ms.AddLine(new double[] { 0.0, localCenterTop, 0.0 }, new double[] { 0.0, localCenterBottom, 0.0 });
-    cLine.Layer = layerCenter;
-    cLine.Color = 256;
-    string label = $"{kStr}  A={finalArea:F3}㎡";
-    dynamic txt = ms.AddText(label, textPos, textHeight);
-    txt.Layer = layerText;
-    txt.Color = 256;
-});
+                                {
+                                    dynamic pline = ms.AddLightWeightPolyline(vertices);
+                                    pline.Closed = true;
+                                    pline.Layer = layerSection;
+                                    pline.Color = 256;
+                                    finalArea = sec.pts.Count >= 3 ? (double)pline.Area : 0.0;
+
+                                    dynamic cLine = ms.AddLine(new double[] { 0.0, currentTopY + titleH * 0.6, 0.0 }, new double[] { 0.0, bandTopY, 0.0 });
+                                    cLine.Layer = layerCenter;
+                                    cLine.Color = 256;
+
+                                    string label = $"{kStr}  {cfg.AreaPrefix}{finalArea:F3}{cfg.AreaUnit}";
+                                    dynamic txt = ms.AddText(label, new double[] { centerX, titleY, 0.0 }, titleH);
+                                    txt.Alignment = 1;
+                                    txt.TextAlignmentPoint = new double[] { centerX, titleY, 0.0 };
+                                    txt.Layer = layerText;
+                                    txt.Color = 256;
+
+                                    double boxL = secMinX - headerW - 0.5;
+                                    double boxR = secMaxX + 0.5;
+                                    double midY = bandTopY - bandRowH;
+
+                                    void DrawBandLine(double x1, double y1, double x2, double y2)
+                                    {
+                                        dynamic ln = ms.AddLine(new double[] { x1, y1, 0.0 }, new double[] { x2, y2, 0.0 });
+                                        ln.Layer = layerBand;
+                                        ln.Color = 256;
+                                    }
+                                    void DrawBandText(string s, double tx, double ty, double rotDeg)
+                                    {
+                                        dynamic t = ms.AddText(s, new double[] { tx, ty, 0.0 }, detailH);
+                                        t.Alignment = 4;
+                                        t.TextAlignmentPoint = new double[] { tx, ty, 0.0 };
+                                        t.Rotation = rotDeg * Math.PI / 180.0;
+                                        t.Layer = layerText;
+                                        t.Color = 256;
+                                    }
+
+                                    DrawBandLine(boxL, bandTopY, boxR, bandTopY);
+                                    DrawBandLine(boxL, midY, boxR, midY);
+                                    DrawBandLine(boxL, bandBotY, boxR, bandBotY);
+                                    DrawBandLine(boxL, bandTopY, boxL, bandBotY);
+                                    DrawBandLine(boxL + headerW, bandTopY, boxL + headerW, bandBotY);
+                                    DrawBandLine(boxR, bandTopY, boxR, bandBotY);
+
+                                    DrawBandText(cfg.BandGroundHeader, boxL + headerW * 0.5, bandTopY - bandRowH * 0.5, 0.0);
+                                    DrawBandText(cfg.BandOffsetHeader, boxL + headerW * 0.5, midY - bandRowH * 0.5, 0.0);
+
+                                    double lastLabelX = double.NegativeInfinity;
+                                    double minGapX = detailH * 1.45;
+                                    for (int i = 0; i < sec.pts.Count; i++)
+                                    {
+                                        double px = sec.pts[i].offset;
+                                        double py = currentTopY - (maxZ - sec.pts[i].z);
+                                        if (px - lastLabelX < minGapX) continue;
+                                        lastLabelX = px;
+                                        DrawBandLine(px, py, px, bandTopY);
+                                        DrawBandText($"{sec.pts[i].z:F3}", px, bandTopY - bandRowH * 0.5, 90.0);
+                                        DrawBandText($"{px:F2}", px, midY - bandRowH * 0.5, 90.0);
+                                    }
+                                });
                                 calcRecords.Add((sec.k, finalArea));
-                                currentTopY -= (boxHeight + dynamicGap);
+                                currentTopY = bandBotY - dynamicGap;
                             }
                             else
                             {
-                                double boxHeight = 2.0;
-                                double dynamicGap = 3.0;
-                                double[] textPos = new double[] { minLeftX - 2.0, currentTopY - 1.0, 0.0 };
+                                double titleY = currentTopY;
+                                double botY = currentTopY - Math.Max(2.0, titleH * 2.2);
                                 SafeComCall(() =>
                                 {
-                                    dynamic cLine = ms.AddLine(new double[] { 0.0, currentTopY + 0.5, 0.0 }, new double[] { 0.0, currentTopY - 2.5, 0.0 });
+                                    dynamic cLine = ms.AddLine(new double[] { 0.0, titleY + titleH * 0.4, 0.0 }, new double[] { 0.0, botY, 0.0 });
                                     cLine.Layer = layerCenter;
                                     cLine.Color = 256;
-                                    string label = $"{kStr}  A=0.000㎡ (无测点)";
-                                    dynamic txt = ms.AddText(label, textPos, 1.0);
+                                    string label = $"{kStr}  {cfg.AreaPrefix}0.000{cfg.AreaUnit} (无测点)";
+                                    dynamic txt = ms.AddText(label, new double[] { 0.0, titleY - titleH * 0.8, 0.0 }, titleH);
+                                    txt.Alignment = 1;
+                                    txt.TextAlignmentPoint = new double[] { 0.0, titleY - titleH * 0.8, 0.0 };
                                     txt.Layer = layerText;
                                     txt.Color = 256;
                                 });
                                 calcRecords.Add((sec.k, 0.0));
-                                currentTopY -= (boxHeight + dynamicGap);
+                                currentTopY = botY - Math.Max(2.5, titleH * 2.0);
                             }
                         }
-                        SafeComCall(() =>
-                        {
-                            dynamic globalCenter = ms.AddLine(new double[] { 0.0, 5.0, 0.0 }, new double[] { 0.0, currentTopY, 0.0 });
-                            globalCenter.Layer = layerCenter;
-                            globalCenter.Color = 256;
-                        });
-                        // 绘制右侧土方计算书表格（自动传入工作表动态标题）
-                        DrawCalculationSheet(ms, layerCalc, maxRightX + 15.0, 5.0, calcRecords, calcTitle);
+                        DrawCalculationSheet(ms, layerCalc, maxRightX + 12.0, 2.0, calcRecords, calcTitle);
                         SafeComCall(() => doc.Application.ZoomExtents());
                     });
                 }
                 catch (Exception ex)
                 {
-                    XlCall.Excel(XlCall.xlcAlert, $"绘图出错：\n{ex.Message}");
+                    XlCall.Excel(XlCall.xlcAlert, $"绘图出错：
+{ex.Message}");
                 }
             });
         }
