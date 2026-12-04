@@ -10,6 +10,11 @@ namespace LLexcel;
 
 public partial class MyRibbon
 {
+    public void clearauth(IRibbonControl control)
+    {
+        AuthGuard.ClearRememberedAuth();
+    }
+
     public void reloadhdmcache(IRibbonControl control)
     {
         ExcelAsyncUtil.QueueAsMacro(delegate
