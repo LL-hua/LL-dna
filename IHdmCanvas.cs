@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 
@@ -112,6 +113,11 @@ public class SvgCanvas : IHdmCanvas
             File.WriteAllText(outputPath, $"<svg xmlns=\"http://w3.org\" viewBox=\"{vx:F2} {vy:F2} {vw:F2} {vh:F2}\" style=\"background:#ffffff\">\n{_sb}</svg>\n", new UTF8Encoding(false));
             return;
         }
+        byte[] rawBytes = Encoding.UTF8.GetBytes(_sb.ToString());
+        using var ms = new MemoryStream();
+        using (var gz = new GZipStream(ms, CompressionLevel.Optimal, true)) gz.Write(rawBytes, 0, rawBytes.Length);
+        string b64 = Convert.ToBase64String(ms.ToArray());
+
         string html = $$"""
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -123,7 +129,7 @@ public class SvgCanvas : IHdmCanvas
   #bar{position:fixed;top:10px;left:10px;z-index:10;display:flex;gap:8px;background:rgba(15,23,42,.85);color:#fff;padding:6px 12px;border-radius:8px;font-size:13px;align-items:center;box-shadow:0 4px 12px rgba(0,0,0,.2)}
   button{background:#2563eb;color:#fff;border:none;border-radius:5px;padding:4px 10px;cursor:pointer;font-size:12px}
   button:hover{background:#1d4ed8}
-  svg{width:100%;height:100%;cursor:grab;display:block}
+  svg{width:100%;height:100%;cursor:grab;display:block;font-family:sans-serif}
   svg:active{cursor:grabbing}
   body.dark{background:#111827}
   body.dark [stroke="#111827"]{stroke:#f3f4f6}
@@ -137,13 +143,18 @@ public class SvgCanvas : IHdmCanvas
   <button onclick="resetView()">居中复位</button>
   <button onclick="document.body.classList.toggle('dark')">切换黑白底</button>
 </div>
-<svg id="cv" viewBox="{{vx:F2}} {{vy:F2}} {{vw:F2}} {{vh:F2}}">
-{{_sb}}</svg>
+<svg id="cv" viewBox="{{vx:F2}} {{vy:F2}} {{vw:F2}} {{vh:F2}}"></svg>
 <script>
   const svg=document.getElementById('cv'), init=[{{vx:F2}},{{vy:F2}},{{vw:F2}},{{vh:F2}}];
   let vb=[...init], drag=false, sx=0, sy=0;
   const upd=()=>svg.setAttribute('viewBox',vb.join(' '));
   function resetView(){vb=[...init];upd();}
+  (async()=>{
+    const bin=Uint8Array.from(atob("{{b64}}"),c=>c.charCodeAt(0));
+    const ds=new DecompressionStream("gzip");
+    const txt=await new Response(new Blob([bin]).stream().pipeThrough(ds)).text();
+    svg.innerHTML=txt;
+  })();
   svg.addEventListener('wheel',e=>{e.preventDefault();const r=svg.getBoundingClientRect(),k=e.deltaY>0?1.15:0.87,mx=vb[0]+(e.clientX-r.left)/r.width*vb[2],my=vb[1]+(e.clientY-r.top)/r.height*vb[3];vb=[mx-(mx-vb[0])*k,my-(my-vb[1])*k,vb[2]*k,vb[3]*k];upd();},{passive:false});
   svg.addEventListener('mousedown',e=>{drag=true;sx=e.clientX;sy=e.clientY;});
   window.addEventListener('mousemove',e=>{if(!drag)return;const r=svg.getBoundingClientRect();vb[0]-=(e.clientX-sx)/r.width*vb[2];vb[1]-=(e.clientY-sy)/r.height*vb[3];sx=e.clientX;sy=e.clientY;upd();});

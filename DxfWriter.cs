@@ -13,8 +13,8 @@ public class DxfWriter
     public void AddLine(double x1, double y1, double x2, double y2, string layer = "0")
     {
         _entities.AppendLine("0\nLINE\n8\n" + layer);
-        _entities.AppendLine($"10\n{x1:F4}\n20\n{y1:F4}\n30\n0.0");
-        _entities.AppendLine($"11\n{x2:F4}\n21\n{y2:F4}\n31\n0.0");
+        _entities.AppendLine($"10\n{x1:0.###}\n20\n{y1:0.###}\n30\n0.0");
+        _entities.AppendLine($"11\n{x2:0.###}\n21\n{y2:0.###}\n31\n0.0");
     }
 
     // align: 0=左下, 1=底居中, 2=右下, 4=正中心(水平+垂直居中)
@@ -23,13 +23,13 @@ public class DxfWriter
         int hAlign = align == 1 || align == 4 ? 1 : (align == 2 ? 2 : 0);
         int vAlign = align == 4 ? 2 : 0;
         _entities.AppendLine("0\nTEXT\n8\n" + layer);
-        _entities.AppendLine($"10\n{x:F4}\n20\n{y:F4}\n30\n0.0");
-        _entities.AppendLine($"40\n{h:F4}\n1\n{text}");
-        if (Math.Abs(rotDeg) > 1e-6) _entities.AppendLine($"50\n{rotDeg:F4}");
+        _entities.AppendLine($"10\n{x:0.###}\n20\n{y:0.###}\n30\n0.0");
+        _entities.AppendLine($"40\n{h:0.###}\n1\n{text}");
+        if (Math.Abs(rotDeg) > 1e-6) _entities.AppendLine($"50\n{rotDeg:0.###}");
         if (hAlign != 0 || vAlign != 0)
         {
             _entities.AppendLine($"72\n{hAlign}\n73\n{vAlign}");
-            _entities.AppendLine($"11\n{x:F4}\n21\n{y:F4}\n31\n0.0");
+            _entities.AppendLine($"11\n{x:0.###}\n21\n{y:0.###}\n31\n0.0");
         }
     }
 
@@ -40,7 +40,7 @@ public class DxfWriter
         _entities.AppendLine("0\nPOLYLINE\n8\n" + layer + "\n66\n1");
         if (closed) _entities.AppendLine("70\n1");
         foreach (var p in pts)
-            _entities.AppendLine($"0\nVERTEX\n8\n{layer}\n10\n{p[0]:F4}\n20\n{p[1]:F4}\n30\n0.0");
+            _entities.AppendLine($"0\nVERTEX\n8\n{layer}\n10\n{p[0]:0.###}\n20\n{p[1]:0.###}\n30\n0.0");
         _entities.AppendLine("0\nSEQEND\n8\n" + layer);
     }
 
@@ -88,7 +88,7 @@ public class DxfWriter
         var sb = new StringBuilder();
         sb.AppendLine("0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC");
         sb.AppendLine("0\nSECTION\n2\nTABLES");
-        sb.AppendLine($"0\nTABLE\n2\nSTYLE\n70\n1\n0\nSTYLE\n2\nSTANDARD\n70\n0\n40\n0.0\n41\n{widthFactor:F2}\n50\n0.0\n71\n0\n42\n1.0\n3\n{shxFont}\n4\n{bigFont}\n0\nENDTAB");
+        sb.AppendLine($"0\nTABLE\n2\nSTYLE\n70\n1\n0\nSTYLE\n2\nSTANDARD\n70\n0\n40\n0.0\n41\n{widthFactor:0.##}\n50\n0.0\n71\n0\n42\n1.0\n3\n{shxFont}\n4\n{bigFont}\n0\nENDTAB");
         sb.AppendLine($"0\nTABLE\n2\nLAYER\n70\n{_layers.Count}");
         foreach (var kv in _layers)
             sb.AppendLine($"0\nLAYER\n2\n{kv.Key}\n70\n0\n62\n{kv.Value}\n6\nCONTINUOUS");
