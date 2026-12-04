@@ -74,7 +74,7 @@ public partial class MyRibbon
                     var (pd, _) = HdmProjectManager.ResolveProjectAndRoad(projName);
                     if (pd.Kzb != null)
                         for (int i = 0; i < pd.Kzb.Length; i++)
-                            if (!double.IsNaN(pd.Kzb[i])) result.Add(pd.Kzb[i]);
+                            if (pd.Kzb[i].Length > 0 && !double.IsNaN(pd.Kzb[i][0])) result.Add(pd.Kzb[i][0]);
                 }
             }
             catch { }
@@ -92,8 +92,12 @@ public partial class MyRibbon
         if (double.TryParse(s, out double num)) { station = num; return true; }
         if (s.StartsWith("K", StringComparison.OrdinalIgnoreCase) && s.Contains('+'))
         {
-            double k = LL.hua_K2Num(s);
-            if (!double.IsNaN(k)) { station = k; return true; }
+            var parts = s.Substring(1).Split('+');
+            if (parts.Length == 2 && double.TryParse(parts[0], out double km) && double.TryParse(parts[1], out double m))
+            {
+                station = km * 1000.0 + m;
+                return true;
+            }
         }
         return false;
     }
