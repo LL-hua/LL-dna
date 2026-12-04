@@ -1,175 +1,113 @@
-#### LL-dna（Excel-DNA 测量与公路横断面土方计算插件）
+# 🛣️ LL-excel · 工程测量算量与全载体横断面出图工作台
 
-LL-dna 是基于 **Excel-DNA (.NET 8 Windows)** 开发的工程测量与 AutoCAD 联动插件。插件集成了线路平纵横几何计算、多工作表公路横断面土方引擎（填/挖/清表/结构层面积）以及 AutoCAD 自动化批量绘图与土方计算书生成功能。 
+> **轻量化 · 零外部重型依赖 · Excel 原生停靠侧边栏 · 六载体统一渲染 · 内置 JS 二次开发引擎**
 
-#### 一、编译与加载
+**LL-excel** 是专为公路、市政、水利及工程测量人员打造的 Excel 原生加载项（`.xll`）。无需配置复杂环境，双击加载即可在 Excel 中直接调用全套平纵横道路几何算量公式、在右侧原生停靠工作台中实时预览横断面，并一键输出至 **AutoCAD、DXF、多页矢量 PDF、交互式 HTML5 网页图册、纸张打印** 及 **智能框选批量打印**。
 
-1. **环境要求**：Windows 10/11、.NET 8 Desktop Runtime、Microsoft Excel（64位推荐）、AutoCAD（用于绘图功能）。
-2. **编译生成**：使用 Visual Studio 打开 LLexcel.slnx（或 LLexcel.csproj），生成解决方案后在输出目录获取 **LL-AddIn64.xll**（或重命名为 LL.xll）。
-3. **加载插件**：双击 .xll 文件，或在 Excel 中通过 文件 -> 选项 -> 加载项 -> Excel 加载项 -> 浏览 加载即可，顶部功能区将出现 **LL-excel** 选项卡。
+---
 
-#### 二、项目文件摆放与寻址规范
+## 📥 快速下载与安装
 
-插件支持将多个工程项目的 .xlsx 配置文件直接平铺放置在 **.xll 插件所在根目录**下（无需创建子目录）： 
+1. 前往本仓库右侧 **[Releases (Latest)](../../releases/latest)** 页面直接免登录下载：
+   - **64 位 Excel（推荐）**：下载 `LL-AddIn64.xll`
+   - **32 位 Excel**：下载 `LL-AddIn32.xll`
+2. 将下载的 `.xll` 文件与项目配置文件（如 `73公里.xlsx`）放在**同一个文件夹**内。
+3. 双击 `.xll` 文件（或在 Excel `文件 -> 选项 -> 加载项 -> Excel 加载项` 中勾选添加），顶部功能区即会出现 **`LL-excel`** 选项卡。
 
-ASCII diagram
+---
 
-显示安全码
+## 🖥️ 核心功能亮点
 
-隐藏代码
+### 1. Excel 原生右侧停靠工作台（Custom Task Pane）
+- **左表右图非模态交互**：点击功能区 **「公路横断面」** 唤醒右侧停靠工作台，左侧表格随时点选桩号列或修改高程数据，不锁死界面；未选中桩号时自动兜底加载项目 `桩号` 表的全线桩号。
+- **实时所见即所得预览**：支持滚轮缩放、左键拖拽、双击复位、深浅色背景切换，横坡与边坡坡比沿坡面倾角自动旋转对齐。
+- **六大输出载体一线贯通**：
+  - **AutoCAD 实时绘图**：自动创建规范图层与 `.shx` 字体样式，一键绘出断面及土方计算书；
+  - **极速 DXF 导出**：零 CAD 依赖直出标准 AutoCAD DXF 文件（支持 GBK 中文编码）；
+  - **多页矢量 PDF 图册**：自动分页、清晰线宽与彩色图层，附带土方量计算书；
+  - **交互式 HTML5 网页图册**：生成单文件 `.html`，微信/浏览器秒开，支持无极缩放、拖拽平移与黑白底切换；
+  - **纸张直接打印** & **屏幕框选智能批量打印**（自动识别图框、支持按行列顺序与横竖向）。
 
-ASCII
+---
 
-插件目录/
- ├── LL-AddIn64.xll
- ├── 73公里.xlsx
- └── kahama.xlsx
+## 📐 内置工程计算公式一览
 
-请谨慎使用此类代码。
+在 Excel 单元格中直接输入以下公式即可使用（支持 `IntelliSense` 黑色浮动参数提示）：
 
-将代码文本复制到剪贴板。
+| 公式原型 | 功能说明 |
+| :--- | :--- |
+| `=LL_area([ExcelArgument(Name, Description)` | 二维数组，每行为 {查询k, 计算出的面积, 土方量}（无匹配点时面积为 0） |
+| `=LL_PolygonArea([ExcelArgument(Name, Description)` | 计算多边形面积 |
+| `=LL_k2xy([ExcelArgument(Name, Description)` | 已知里程计算坐标（支持 项目名 或 项目名-路线名） |
+| `=LL_xy2k([ExcelArgument(Name, Description)` | 已知坐标反算桩号偏距（支持 项目名 或 项目名-路线名） |
+| `=LL_center_h([ExcelArgument(Name, Description)` | 已知里程计算中桩高程（支持 项目名 或 项目名-路线名） |
+| `=LL_slope宽度_横坡([ExcelArgument(Name, Description)` | 已知里程，计算对应的 左宽度、左横坡、右宽度、右横坡 |
+| `=LL_width([ExcelArgument(Name, Description)` | 已知里程，计算对应的 路面宽度  |
+| `=LL_交点转线元([ExcelArgument(Name, Description, jdy, 起点里程, 0, 0]\n剩余为[jdx, jdy, ls1, ls2, r]")` | 交点数据转为线元 |
+| `=LL_k2xy_data([ExcelArgument(Name, Description)` | 已知里程，计算对应的x y,灵活选择数据 |
+| `=LL_xy2k_data([ExcelArgument(Name, Description)` | 已知x,y计算对应的k b,灵活选择数据 |
+| `=LL_center_h_data([ExcelArgument(Name, Description)` | 已知里程，计算对应的h,灵活选择数据 |
+| `=LL_hdm_earth([ExcelArgument(Name, Description)` | 计算公路横断面土方（返回横向4列：中桩高程, 填方面积, 挖方面积, 清表面积） |
+| `=LL_hdm_layers([ExcelArgument(Name, Description)` | 计算公路横断面各结构层面积明细 |
+| `=LL_hdm_bounds([ExcelArgument(Name, Description)` | 获取公路横断面完整矩形包围框 [MinX, MinY, MaxX, MaxY] |
+| `=LL_hdm_reload([ExcelArgument(Name, Description)` | 刷新指定项目（或全部）的内存缓存 |
+| `=LLTF([ExcelArgument(Name, Description)` | 【土方计算】计算公路横断面土方（横向4列：中桩高程, 填方面积, 挖方面积, 清表面积） |
+| `=LLJGC([ExcelArgument(Name, Description)` | 【结构层面积】计算公路横断面左右幅各结构层面积明细 |
+| `=LLBWK([ExcelArgument(Name, Description)` | 【绘图包围框】获取公路横断面完整矩形包围框 [最小偏距, 最低高程, 最大偏距, 最高高程] |
+| `=LLSX([ExcelArgument(Name, Description)` | 【刷新缓存】修改项目Excel表格参数后刷新内存缓存 |
+| `=LLZS([ExcelArgument(Name, Description)` | 【坐标正算】已知桩号偏距计算坐标（横向3列：北坐标X, 东坐标Y, 切线方位角弧度） |
+| `=LLFS([ExcelArgument(Name, Description)` | 【坐标反算】已知实测坐标反算桩号与偏距（横向2列：对应桩号K, 偏距B） |
+| `=LLGC([ExcelArgument(Name, Description)` | 【中桩高程】已知桩号计算设计竖曲线中桩高程（米） |
+| `=LLMJ([ExcelArgument(Name, Description)` | 【多边形面积】根据封闭多边形顶点 X、Y 坐标列计算面积 |
+| `=LLSDTF([ExcelArgument(Name, Description)` | 【散点土方】基于基准线起终点与实测点集批量计算断面面积与体积 |
 
-#### 统一路线参数 name 规则
+---
 
-所有核心计算公式与绘图功能均采用统一的 name 寻址规则（内置全局内存缓存，首次读取后再次计算 0 延迟）： 
+## ⚡ JS 二次开发与自定义 Excel 公式
 
-* **默认主线**：直接传入项目文件名（不含 .xlsx），例如 "73公里"，自动读取该文件中的 平曲线 表。
-* **指定支线**：使用 项目名称-路线名称 格式，例如 "73公里-A匝道"，自动从 73公里.xlsx 的 其它线路 表中匹配对应支线。
+LL-excel 内置高性能现代 JavaScript 引擎（`Jint`），无需安装 Visual Studio 或重新编译 `.xll`，即可通过脚本无限扩展公式与桌面自动化功能。
 
-#### 项目 .xlsx 标准工作表结构
+### 1. 编写全局自定义 Excel 原生公式（`LL_Scripts/function.js`）
+- **存放位置**：固定位于 `.xll` 插件所在目录下的 `LL_Scripts/function.js`（全局通用，打开任意 Excel 工作簿均可直接调用，可通过功能区 **「JS脚本台」** 一键打开编辑与热重载）。
+- **智能提示注释规范**：在函数上方添加 `// @desc` 和 `// @param 参数名 说明`，输入公式时即可自动弹出 **Excel 黑色函数与参数说明浮动提示框**：
 
-工作表名称说明关键列结构
-****配置****
-全局参数键名（ClearDepth 清表深度等）、参数值
-****平曲线****
-主线平面线元起点里程, 起点X, 起点Y, 起点方位角(DDD.MMSS), 长度, 起点半径, 终点半径, 转向(-1左/0直/1右)
-****竖曲线****
-纵断面变坡点变坡点里程, 高程, 竖曲线半径
-****桩号****
-设计断面桩号表桩号（米）
-****原地面****
-实测地面点云大地坐标 X, Y, Z
-****左板块 / 右板块****
-路基横断面宽度桩号, 板块1宽, 板块1横坡(%), 板块2宽, 板块2横坡(%) ...
-****边坡****
-填挖方边坡台阶起始桩号, 结束桩号, 类型(leftfill/leftcut/rightfill/rightcut), 偏移步长序列
-****左结构层 / 右结构层****
-路面结构层参数起始桩号, 结束桩号, 层号, 层名, 厚度, 内侧台阶宽, 内坡, 外侧台阶宽, 外坡
-****左结构层横坡 / 右结构层横坡****
-结构层横坡变化桩号, 横坡(%)
-****其它线路****
-匝道/支线平曲线路线名称, 起点里程, 起点X, 起点Y, 方位角, 长度, 起点半径, 终点半径, 转向
+```javascript
+// @desc 根据正交宽度与斜交角度(度)计算涵洞斜长
+// @param 宽度 正交设计净宽(m)
+// @param 斜交角 路线与涵洞夹角(度)
+function hanChang(宽度, 斜交角) {
+    return Number(宽度 || 0) / Math.cos(Number(斜交角 || 0) * Math.PI / 180.0);
+}
 
-#### 三、Excel 工作表自定义函数（UDF）
+// @desc 棱台法计算两断面间土方体积(m³)
+// @param A1 前断面面积(㎡)
+// @param A2 后断面面积(㎡)
+// @param L 断面间距(m)
+function lengTaiVol(A1, A2, L) {
+    const a1 = Number(A1 || 0), a2 = Number(A2 || 0), d = Number(L || 0);
+    return (a1 + a2 + Math.sqrt(Math.max(0, a1 * a2))) * d / 3.0;
+}
+```
+保存后，在任意单元格输入 `=hanChang(6, 30)` 或 `=lengTaiVol(B2, B3, 20)` 即可像 Excel 原生函数一样直接计算！
 
-所有公式均支持直接下拉填充，返回多列结果的函数在新版 Excel 中会自动向右溢出。 
+### 2. JS 自动化脚本内置对象（`LL.*` 与 `LL.js.*`）
+在 **「JS脚本台」** 中运行自动化脚本时，可直接调用全部 `LL` 核心算法库以及以下桌面桥接接口：
 
-#### 1. 公路横断面土方与结构层（基于项目 .xlsx）
+| API 方法 | 说明 |
+| :--- | :--- |
+| `LL.js.getSelection()` | 读取当前 Excel 选中区域的二维数组数据 |
+| `LL.js.setSelection(matrix)` | 将二维数组结果写回当前 Excel 选区 |
+| `LL.js.alert(msg)` | 弹出提示消息框 / Toast 通知 |
+| `LL.js.drawCad(cmds)` | 批量向 AutoCAD 发送绘图指令（支持点、多段线、圆、文字及图层） |
+| `LL.js.computeHdm(proj, k)` | 计算指定项目与桩号的完整横断面几何与填挖方工程量 |
 
-函数签名返回值说明
-**LL_hdm_earth(name, k)**
-横向溢出 **4 列**：[中桩高程, 填方面积, 挖方面积, 清表面积]
-**LL_hdm_layers(name, k)**
-返回左右幅各结构层面积明细文本（如 L:top:0.253 | L:CRR:0.789）
-**LL_hdm_bounds(name, k)**
-横向溢出 **4 列**：[MinX, MinY, MaxX, MaxY]（完整矩形包围框）
-**LL_hdm_reload([name])**
-刷新指定项目（留空则清空全部）的内存缓存
+---
 
-excel
+## 🛠️ 本地编译（开发者）
 
-' 计算主线 K103+200 断面填挖清面积（自动向右溢出4格）
-=LL_hdm_earth("73公里", 103200)
+环境要求：`.NET 8.0 SDK (Windows)`
 
-' 计算 A匝道 K0+150 断面填挖清面积
-=LL_hdm_earth("73公里-A匝道", 150)
-
-' 获取各结构层面积明细
-=LL_hdm_layers("73公里", 103200)
-
-' 修改 Excel 表格参数后刷新内存缓存
-=LL_hdm_reload("73公里")
-
-请谨慎使用此类代码。
-
-将代码文本复制到剪贴板。
-
-#### 2. 线路平纵坐标正反算（基于项目 .xlsx）
-
-函数签名参数说明返回值说明
-**LL_k2xy(name, k, b, z)**
-k: 桩号，b: 偏距（左负右正），z: 夹角（正交填 90）横向溢出 **3 列**：[北坐标 X, 东坐标 Y, 切线方位角(弧度)]
-**LL_xy2k(name, x, y)**
-x: 北坐标 X，y: 东坐标 Y横向溢出 **2 列**：[对应桩号 K, 偏距 B]
-**LL_center_h(name, k)**
-k: 桩号（米）返回设计竖曲线中桩高程（米）
-
-excel
-
-' 正算主线 K103+200 左侧 5 米处坐标
-=LL_k2xy("73公里", 103200, -5, 90)
-
-' 反算某实测点在 A匝道 上的桩号与偏距
-=LL_xy2k("73公里-A匝道", 9593450.123, 442430.456)
-
-' 查询主线 K103+200 设计中桩高程
-=LL_center_h("73公里", 103200)
-
-请谨慎使用此类代码。
-
-将代码文本复制到剪贴板。
-
-#### 3. 选区直算函数（无需外部配置文件）
-
-适合临时在当前工作表中直接框选表格区域进行计算： 
-
-函数签名参数说明功能说明
-**LL_k2xy_data(k, b, z, data)**
-data: 8 列平曲线单元格区域直接框选平曲线表正算坐标与方位角
-**LL_xy2k_data(x, y, data)**
-data: 8 列平曲线单元格区域直接框选平曲线表反算桩号与偏距
-**LL_center_h_data(k, data)**
-data: 3 列竖曲线单元格区域直接框选竖曲线表计算中桩高程
-**LL_交点转线元(jds)**
-jds: 交点法参数表 [X, Y, Ls1, Ls2, R]将交点参数转换为标准 8 列平曲线线元表
-
-excel
-
-' 直接框选当前表 A2:H20 的线元数据计算坐标
-=LL_k2xy_data(103200, 0, 90, $A$2:$H$20)
-
-请谨慎使用此类代码。
-
-将代码文本复制到剪贴板。
-
-#### 4. 通用几何与散点断面面积函数
-
-函数签名功能说明
-**LL_PolygonArea(xCoords, yCoords)**
-根据多边形顶点 X、Y 坐标列计算封闭面积
-**LL_area(x1, y1, x2, y2, points, queryKeys, tolerance)**
-基于基准线起终点与实测点集 (X, Y, Z) 批量计算任意断面面积与土方量
-
-#### 四、功能区（Ribbon）按钮操作指南
-
-打开 AutoCAD 后，切换到 Excel 顶部的 **LL-excel** 选项卡即可使用以下一键绘图工具（所有绘图任务均在独立线程中安全执行，**长按键盘 ESC 键可随时强制中止**）： 
-
-#### 1. 公路横断面（核心土方绘图与计算书）
-
-* **按钮位置**：LL-excel -> 公路横断面（配套 刷新项目缓存 按钮）
-* **操作步骤**： 
-
-  1. 在 Excel 表格中点击目标桩号所在列的任意单元格（程序会自动识别整列连续桩号），或直接用鼠标框选一列待计算的桩号；
-  2. 点击 **公路横断面**，输入项目名称（如 73公里）或支线名称（如 73公里-A匝道）；
-  3. 程序自动根据每个断面的矩形包围盒垂直排布图形，在 AutoCAD 中分层绘制： 
-
-    * HDM_原地面线（灰色）、HDM_清表线（洋红）、HDM_设计线（绿色）、HDM_结构层（蓝色封闭多边形）、HDM_中心线（红色）、HDM_断面标注（黄色桩号及填/挖/清表面积）；
-  4. 图形右侧自动生成原生 AutoCAD **HDM_土方计算书** 表格（含序号、桩号、填/挖/清表面积、间距、区间土方量及总合计）。
-
-#### 2. 通用测量展点与小山包断面工具
-
-* **点**：框选至少 2 列数据 [北坐标 N, 东坐标 E, 高程 Z(可选)]，在 AutoCAD 中批量绘制点。
-* **单行文字**：框选至少 3 列数据 [文字内容, 北坐标 N, 东坐标 E, 字高(可选), 旋转角(可选)]，批量生成注记。
-* **多段线**：框选至少 2 列 [北坐标 N, 东坐标 E, 高程 Z(可选)]，按顺序连接为轻量多段线。
-* **圆**：框选至少 3 列 [圆心 N, 圆心 E, 半径, 圆心 Z(可选)]，批量绘制圆形。
-* **绘制横断面（通用基准线断面）**：依次框选 基准线起终点(2×2)、实测点集(X, Y, Z) 与 桩号列，自动投影生成断面封闭多段线及右侧土方量计算书（标题自动提取自桩号所在工作表名）。
+```bash
+dotnet clean LLexcel.csproj -c Release && dotnet build LLexcel.csproj -c Release
+```
+编译产物自动打包输出至：`bin/Release/net8.0-windows/publish/LL64-packed.xll` 与 `LL-packed.xll`。
