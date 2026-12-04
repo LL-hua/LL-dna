@@ -84,7 +84,7 @@ public class PurePdfBuilder
         {
             string hex = EncodeUtf16BeHex(c.ToString());
             // PDF TJ 数组中正数将后续字符向左拉近（千分之一 em）：ASCII 数字字母拉近 380，汉字保持自然间距 0
-            int kern = c > 127 ? 0 : 380;
+            int kern = c > 127 ? 0 : ((c == '.' || c == ':' || c == ' ') ? 600 : 380);
             sb.Append($"<{hex}>{kern}");
         }
         sb.Append("] TJ ET");
@@ -95,7 +95,7 @@ public class PurePdfBuilder
     {
         double w = 0;
         foreach (char c in s)
-            w += c > 127 ? (fontPt * 0.78) : (fontPt * 0.78 * (1.0 - 0.38));
+            w += c > 127 ? (fontPt * 0.78) : (fontPt * 0.78 * (1.0 - ((c == '.' || c == ':' || c == ' ') ? 0.60 : 0.38)));
         return Math.Max(0, w);
     }
 
