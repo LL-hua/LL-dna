@@ -192,6 +192,8 @@ public class RoadSectionPaneControl : UserControl, IRoadSectionPane
 r5b.Controls.Add(MakeLbl("垂直间距m:")); _numVertGap = new NumericUpDown { Width = 58, DecimalPlaces = 1, Minimum = 0.5M, Maximum = 100.0M, Increment = 0.5M }; r5b.Controls.Add(_numVertGap);
 r5b.Controls.Add(MakeLbl("水平间距m:")); _numFrameGap = new NumericUpDown { Width = 58, DecimalPlaces = 1, Minimum = 1.0M, Maximum = 200.0M, Increment = 2.0M }; r5b.Controls.Add(_numFrameGap);
 g5.Controls.Add(r5b);
+void DisableWheel(Control root) { foreach (Control c in root.Controls) { if (c is ComboBox || c is NumericUpDown) c.MouseWheel += (_, e) => { if (e is HandledMouseEventArgs h) h.Handled = true; }; if (c.HasChildren) DisableWheel(c); } }
+DisableWheel(scroll);
 Controls.Add(scroll);
 Controls.Add(topPrev);
 Controls.Add(botBar);
