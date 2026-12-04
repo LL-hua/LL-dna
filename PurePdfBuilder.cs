@@ -12,6 +12,7 @@ public class PurePdfBuilder
     private readonly double _pageW; // pt (1 mm = 2.83464567 pt)
     private readonly double _pageH;
     private readonly List<StringBuilder> _pages = new();
+    private readonly List<(string title, int pageIndex)> _bookmarks = new();
     private StringBuilder _cur = new();
 
     public double PageWidthMm { get; }
@@ -25,6 +26,8 @@ public class PurePdfBuilder
         _pageH = PageHeightMm * 2.83464567;
         NewPage();
     }
+
+    public void AddBookmark(string title, int pageIndex = -1) => _bookmarks.Add((title, pageIndex > 0 ? pageIndex : Math.Max(1, _pages.Count)));
 
     public void NewPage()
     {
@@ -75,15 +78,25 @@ public class PurePdfBuilder
         double px = MmToPt(xMm) + dx * cos - dy * sin;
         double py = MmToPt(yMm) + dx * sin + dy * cos;
 
-        string hex = EncodeUtf16BeHex(text);
-        _cur.AppendLine($"BT /F1 {fontPt:F2} Tf 65 Tz -1.2 Tc {r:F3} {g:F3} {b:F3} rg {cos:F5} {sin:F5} {-sin:F5} {cos:F5} {px:F2} {py:F2} Tm <{hex}> Tj ET");
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"BT /F1 {fontPt:F2} Tf 78 Tz {r:F3} {g:F3} {b:F3} rg {cos:F5} {sin:F5} {-sin:F5} {cos:F5} {px:F2} {py:F2} Tm [");
+        foreach (char c in text)
+        {
+            string hex = EncodeUtf16BeHex(c.ToString());
+            // PDF TJ 数组中正数将后续字符向左拉近（千分之一 em）：ASCII 数字字母拉近 380，汉字保持自然间距 0
+            int kern = c > 127 ? 0 : 380;
+            sb.Append($"<{hex}>{kern}");
+        }
+        sb.Append("] TJ ET");
+        _cur.AppendLine(sb.ToString());
     }
 
     private static double EstimateWidthPt(string s, double fontPt)
     {
-        double units = 0;
-        foreach (char c in s) units += (c > 127 ? 1.0 : 0.95) * 0.60;
-        return units * fontPt;
+        double w = 0;
+        foreach (char c in s)
+            w += c > 127 ? (fontPt * 0.78) : (fontPt * 0.78 * (1.0 - 0.38));
+        return Math.Max(0, w);
     }
 
     private static string EncodeUtf16BeHex(string s)
@@ -138,8 +151,28 @@ public class PurePdfBuilder
             pageIds.Add(pageId);
         }
 
+        int outlinesId = 0;
+        if (_bookmarks.Count > 0)
+        {
+            outlinesId = AddObj("<< /Type /Outlines >>");
+            var bmIds = new List<int>();
+            for (int i = 0; i < _bookmarks.Count; i++) bmIds.Add(offsets.Count + i);
+            for (int i = 0; i < _bookmarks.Count; i++)
+            {
+                var (bTitle, pIdx) = _bookmarks[i];
+                int targetPageId = pageIds[Math.Clamp(pIdx - 1, 0, pageIds.Count - 1)];
+                string prevPart = i > 0 ? $"/Prev {bmIds[i - 1]} 0 R " : "";
+                string nextPart = i < _bookmarks.Count - 1 ? $"/Next {bmIds[i + 1]} 0 R " : "";
+                string hexTitle = "FEFF" + EncodeUtf16BeHex(bTitle);
+                AddObj($"<< /Title <{hexTitle}> /Parent {outlinesId} 0 R {prevPart}{nextPart}/Dest [{targetPageId} 0 R /Fit] >>");
+            }
+            offsets[outlinesId] = outBytes.Count;
+            W($"{outlinesId} 0 obj\n<< /Type /Outlines /First {bmIds[0]} 0 R /Last {bmIds[^1]} 0 R /Count {_bookmarks.Count} >>\nendobj\n");
+        }
+
         offsets[1] = outBytes.Count;
-        W("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        string outRef = outlinesId > 0 ? $" /Outlines {outlinesId} 0 R /PageMode /UseOutlines" : "";
+        W($"1 0 obj\n<< /Type /Catalog /Pages 2 0 R{outRef} >>\nendobj\n");
 
         offsets[2] = outBytes.Count;
         string kids = string.Join(" ", pageIds.Select(id => $"{id} 0 R"));

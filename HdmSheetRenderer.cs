@@ -23,19 +23,22 @@ public static class HdmSheetRenderer
         canvas.EnsureLayer(L_T_INPL, 3); canvas.EnsureLayer(L_FRAME, 7); canvas.EnsureLayer(L_CALC, 7);
 
         double titleH = cfg.ModelTitleTextHeight, detailH = cfg.ModelDetailTextHeight;
-        double vertElevH = canvas.MeasureText("8888.888", detailH * 0.9, 90.0).h;
-        double bandRowH = Math.Max(detailH * 5.8, vertElevH + detailH * 1.4);
+        double pad2mm = 2.0 * (cfg.ScaleDenominator / 1000.0);
+        // 竖排高程字符串（如 "1235.448" 共8位）实际渲染纵向长度约为 8 * detailH * 0.46，上下各加固定 2.0mm 边距
+        double vertElevH = 8.0 * (detailH * 0.9) * 0.48;
+        double bandRowH = vertElevH + pad2mm * 2.0;
 
         string[] headers = { cfg.BandDesignHeader, cfg.BandWidthHeader, cfg.BandGroundHeader, cfg.BandOffsetHeader };
-        double maxHeaderW = detailH * 6.2;
+        double maxHeaderW = 0.0;
         foreach (var hd in headers)
             if (!string.IsNullOrWhiteSpace(hd))
-                maxHeaderW = Math.Max(maxHeaderW, canvas.MeasureText(hd, detailH * 0.9, 0.0).w + detailH * 2.2);
+                maxHeaderW = Math.Max(maxHeaderW, hd.Length * (detailH * 0.9) * 0.85 + pad2mm * 2.0);
+        if (maxHeaderW <= 0.0) maxHeaderW = detailH * 3.6 + pad2mm * 2.0;
 
         int bandRows = cfg.StyleMode == AnnotationStyleMode.DataBandBottom
             ? (cfg.ShowBandDesign ? 1 : 0) + (cfg.ShowBandDesignWidth ? 1 : 0) + (cfg.ShowBandGround ? 1 : 0) + (cfg.ShowBandOffset ? 1 : 0) : 0;
         double bandTotalH = bandRows * bandRowH;
-        double titleBlockH = cfg.ShowStationAndArea ? titleH * 2.1 : 0.0;
+        double titleBlockH = cfg.ShowStationAndArea ? (pad2mm * 2.0 + titleH * 0.85) : 0.0;
 
         bool useFrame = cfg.FrameMode != FrameLayoutMode.Continuous;
         var (frameW, frameH) = cfg.GetFrameModelSize();
@@ -99,6 +102,7 @@ public static class HdmSheetRenderer
             var (st, cr) = items[slot.idx];
             var r = cr.Result!;
             string kStr = LL.hua_Num2K(st);
+            canvas.AddBookmark(kStr, slot.page);
             double minX = r.Bounds[0], minY = r.Bounds[1], maxX = r.Bounds[2], maxY = r.Bounds[3];
 
             double centerX = 0.0, currentTopY = -slot.topOffset;
@@ -139,7 +143,7 @@ public static class HdmSheetRenderer
                 for (double gx = gMinX; gx <= gMaxX + 1e-6; gx += gxStep)
                 {
                     canvas.AddLine(MapX(gx), MapY(gMinY), MapX(gx), MapY(gMaxY), L_GRID);
-                    if (cfg.DrawGridTicks) canvas.AddText($"{gx:F0}", MapX(gx), MapY(gMaxY) + detailH * 0.35, detailH * 0.75, L_GTICK, 0, 1);
+                    if (cfg.DrawGridTicks && gx > gMinX + gxStep * 0.4) canvas.AddText($"{gx:F0}", MapX(gx), MapY(gMaxY) + detailH * 0.35, detailH * 0.75, L_GTICK, 0, 1);
                 }
                 for (double gy = gMinY; gy <= gMaxY + 1e-6; gy += gyStep)
                 {
@@ -201,8 +205,8 @@ public static class HdmSheetRenderer
 
             if (cfg.ShowStationAndArea)
             {
-                string FmtP(string p) => string.IsNullOrEmpty(p) ? "" : (p.EndsWith(":") || p.EndsWith("：") ? p : p + ":"); string titleStr = $"{kStr}  {FmtP(cfg.FillPrefix)}{r.FillArea:F3}{unitStr}  {FmtP(cfg.CutPrefix)}{r.CutArea:F3}{unitStr}  {FmtP(cfg.ClearPrefix)}{r.ClearArea:F3}{unitStr}";
-                canvas.AddText(titleStr, MapX(0), bandBotY - titleH * 1.4, titleH, L_T_AREA, 0, 1);
+                string FmtP(string p) => string.IsNullOrEmpty(p) ? "" : (p.EndsWith("=") || p.EndsWith(":") || p.EndsWith("：") ? p : p + ":"); string titleStr = $"{kStr}  {FmtP(cfg.FillPrefix)}{r.FillArea:F3}{unitStr}  {FmtP(cfg.CutPrefix)}{r.CutArea:F3}{unitStr}  {FmtP(cfg.ClearPrefix)}{r.ClearArea:F3}{unitStr}";
+                canvas.AddText(titleStr, MapX(0), bandBotY - pad2mm - titleH * 0.65, titleH, L_T_AREA, 0, 1);
             }
             done++; onProgress?.Invoke(done, slots.Count);
         }

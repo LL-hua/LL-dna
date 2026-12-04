@@ -31,7 +31,7 @@ public class PdfCanvas : IHdmCanvas
         {
             1 => (0.85, 0.15, 0.15), 2 => (0.10, 0.10, 0.10), 3 => (0.05, 0.55, 0.25),
             4 => (0.00, 0.50, 0.70), 5 => (0.10, 0.35, 0.80), 6 => (0.70, 0.10, 0.65),
-            8 => (0.45, 0.45, 0.45), 9 => (0.75, 0.75, 0.75), 92 => (0.05, 0.50, 0.45),
+            8 => (0.45, 0.45, 0.45), 9 => (0.42, 0.42, 0.42), 92 => (0.05, 0.50, 0.45),
             140 => (0.25, 0.25, 0.70), 252 => (0.88, 0.88, 0.88), _ => (0.12, 0.12, 0.12)
         };
     }
@@ -42,6 +42,7 @@ public class PdfCanvas : IHdmCanvas
     }
 
     public void BeginPage(int pageIndex) { _currentPage = Math.Max(1, pageIndex); _pdf.SetPage(_currentPage); }
+    public void AddBookmark(string title, int pageIndex = -1) => _pdf.AddBookmark(title, pageIndex > 0 ? pageIndex : _currentPage);
 
     private (double mx, double my) ToPageMm(double x, double y)
     {
@@ -69,6 +70,7 @@ public class PdfCanvas : IHdmCanvas
             for (int startRow = 1; startRow < rows.Count; startRow += (rowsPerPage - 1))
             {
                 _pdf.NewPage(); _currentPage++;
+                if (startRow == 1) _pdf.AddBookmark(title, _currentPage);
                 double curY = _pageH - margin - 6.0;
                 _pdf.AddTextMm(title, _pageW * 0.5, curY + 2.0, 3.6, 0, 1);
                 var slice = new List<string[]> { rows[0] }; slice.AddRange(rows.Skip(startRow).Take(rowsPerPage - 1));
