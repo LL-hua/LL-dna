@@ -73,13 +73,29 @@ public partial class MyRibbon
                 {
                     var (pd, _) = HdmProjectManager.ResolveProjectAndRoad(projName);
                     if (pd.Kzb != null)
-                        for (int i = 0; i < pd.Kzb.GetLength(0); i++)
-                            if (!double.IsNaN(pd.Kzb[i, 0])) result.Add(pd.Kzb[i, 0]);
+                        for (int i = 0; i < pd.Kzb.Length; i++)
+                            if (!double.IsNaN(pd.Kzb[i])) result.Add(pd.Kzb[i]);
                 }
             }
             catch { }
         }
         return result;
+    }
+
+    private static bool TryExtractStation(object? val, out double station)
+    {
+        station = 0;
+        if (val == null || val is ExcelEmpty || val is ExcelMissing || val is ExcelError) return false;
+        if (val is double d) { station = d; return !double.IsNaN(d); }
+        string s = val.ToString()?.Trim() ?? "";
+        if (string.IsNullOrEmpty(s)) return false;
+        if (double.TryParse(s, out double num)) { station = num; return true; }
+        if (s.StartsWith("K", StringComparison.OrdinalIgnoreCase) && s.Contains('+'))
+        {
+            double k = LL.hua_K2Num(s);
+            if (!double.IsNaN(k)) { station = k; return true; }
+        }
+        return false;
     }
 
     private CustomTaskPane? _hdmTaskPane;
