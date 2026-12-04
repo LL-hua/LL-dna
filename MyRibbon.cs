@@ -251,7 +251,7 @@ namespace LLexcel
                                     cLine.Layer = layerCenter;
                                     cLine.Color = 256;
 
-                                    string label = $"{kStr}  {cfg.AreaPrefix}{finalArea:F3}{cfg.AreaUnit}";
+                                    string label = $"{kStr}  A={finalArea:F3}{cfg.AreaUnit}";
                                     dynamic txt = ms.AddText(label, new double[] { centerX, titleY, 0.0 }, titleH);
                                     txt.Alignment = 1;
                                     txt.TextAlignmentPoint = new double[] { centerX, titleY, 0.0 };
@@ -313,7 +313,7 @@ namespace LLexcel
                                     dynamic cLine = ms.AddLine(new double[] { 0.0, titleY + titleH * 0.4, 0.0 }, new double[] { 0.0, botY, 0.0 });
                                     cLine.Layer = layerCenter;
                                     cLine.Color = 256;
-                                    string label = $"{kStr}  {cfg.AreaPrefix}0.000{cfg.AreaUnit} (无测点)";
+                                    string label = $"{kStr}  A=0.000{cfg.AreaUnit} (无测点)";
                                     dynamic txt = ms.AddText(label, new double[] { 0.0, titleY - titleH * 0.8, 0.0 }, titleH);
                                     txt.Alignment = 1;
                                     txt.TextAlignmentPoint = new double[] { 0.0, titleY - titleH * 0.8, 0.0 };
