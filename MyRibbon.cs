@@ -330,8 +330,7 @@ namespace LLexcel
                 }
                 catch (Exception ex)
                 {
-                    XlCall.Excel(XlCall.xlcAlert, $"绘图出错：
-{ex.Message}");
+                    XlCall.Excel(XlCall.xlcAlert, $"绘图出错：\n{ex.Message}");
                 }
             });
         }
