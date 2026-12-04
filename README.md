@@ -41,13 +41,26 @@
 | `=LL_k2xy([ExcelArgument(Name, Description)` | 已知里程计算坐标（支持 项目名 或 项目名-路线名） |
 | `=LL_xy2k([ExcelArgument(Name, Description)` | 已知坐标反算桩号偏距（支持 项目名 或 项目名-路线名） |
 | `=LL_center_h([ExcelArgument(Name, Description)` | 已知里程计算中桩高程（支持 项目名 或 项目名-路线名） |
-| `=LL_slope宽度_横坡([ExcelArgument(Name, Description)` | 已知里程，计算对应的 左宽度、左横坡、右宽度、右横坡 |
-| `=LL_width([ExcelArgument(Name, Description)` | 已知里程，计算对应的 路面宽度  |
+| `=LL_left_width([ExcelArgument(Name, Description)` | 已知桩号计算左侧路面总宽度（米，单值返回） |
+| `=LL_right_width([ExcelArgument(Name, Description)` | 已知桩号计算右侧路面总宽度（米，单值返回） |
+| `=LL_left_slope([ExcelArgument(Name, Description)` | 已知桩号计算左侧路面横坡（%，单值返回） |
+| `=LL_right_slope([ExcelArgument(Name, Description)` | 已知桩号计算右侧路面横坡（%，单值返回） |
+| `=LLZK([ExcelArgument(Name, Description)` | 【左宽】已知桩号计算左侧路面总宽度（米） |
+| `=LLYK([ExcelArgument(Name, Description)` | 【右宽】已知桩号计算右侧路面总宽度（米） |
+| `=LLZP([ExcelArgument(Name, Description)` | 【左坡】已知桩号计算左侧路面横坡（%） |
+| `=LLYP([ExcelArgument(Name, Description)` | 【右坡】已知桩号计算右侧路面横坡（%） |
+| `=LL_jd2pqx([ExcelArgument(Name, Description, jdy, 起点里程, 0, 剩余为[jdx, jdy, ls1, ls2, r]")` | 交点数据转为逐桩线元表（与 LL_交点转线元 相同） |
 | `=LL_交点转线元([ExcelArgument(Name, Description, jdy, 起点里程, 0, 0]\n剩余为[jdx, jdy, ls1, ls2, r]")` | 交点数据转为线元 |
 | `=LL_k2xy_data([ExcelArgument(Name, Description)` | 已知里程，计算对应的x y,灵活选择数据 |
 | `=LL_xy2k_data([ExcelArgument(Name, Description)` | 已知x,y计算对应的k b,灵活选择数据 |
 | `=LL_center_h_data([ExcelArgument(Name, Description)` | 已知里程，计算对应的h,灵活选择数据 |
 | `=LL_hdm_earth([ExcelArgument(Name, Description)` | 计算公路横断面土方（返回横向4列：中桩高程, 填方面积, 挖方面积, 清表面积） |
+| `=LL_fill_area([ExcelArgument(Name, Description)` | 计算公路横断面填方面积（㎡，单值返回） |
+| `=LL_cut_area([ExcelArgument(Name, Description)` | 计算公路横断面挖方面积（㎡，单值返回） |
+| `=LL_clear_area([ExcelArgument(Name, Description)` | 计算公路横断面清表面积（㎡，单值返回） |
+| `=LLTFM([ExcelArgument(Name, Description)` | 【填方面积】计算公路横断面填方面积（㎡） |
+| `=LLWFM([ExcelArgument(Name, Description)` | 【挖方面积】计算公路横断面挖方面积（㎡） |
+| `=LLQBM([ExcelArgument(Name, Description)` | 【清表面积】计算公路横断面清表面积（㎡） |
 | `=LL_hdm_layers([ExcelArgument(Name, Description)` | 计算公路横断面各结构层面积明细 |
 | `=LL_hdm_bounds([ExcelArgument(Name, Description)` | 获取公路横断面完整矩形包围框 [MinX, MinY, MaxX, MaxY] |
 | `=LL_hdm_reload([ExcelArgument(Name, Description)` | 刷新指定项目（或全部）的内存缓存 |
@@ -60,7 +73,6 @@
 | `=LLGC([ExcelArgument(Name, Description)` | 【中桩高程】已知桩号计算设计竖曲线中桩高程（米） |
 | `=LLMJ([ExcelArgument(Name, Description)` | 【多边形面积】根据封闭多边形顶点 X、Y 坐标列计算面积 |
 | `=LLSDTF([ExcelArgument(Name, Description)` | 【散点土方】基于基准线起终点与实测点集批量计算断面面积与体积 |
-
 ---
 
 ## ⚡ JS 二次开发与自定义 Excel 公式

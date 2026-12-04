@@ -19,7 +19,7 @@ namespace hdm
         [ExcelFunction(Name = "LL_area", Description = "二维数组，每行为 {查询k, 计算出的面积, 土方量}（无匹配点时面积为 0）", Category = "测量计算")]
         public static object[,] LL_area(
             [ExcelArgument(Name = "x1", Description = "基准点起点 A 的 X 坐标")] double x1,
-            [ExcelArgument(Name = "Y1", Description = "基准点起点 A 的 Y 坐标")] double y1,
+            [ExcelArgument(Name = "y1", Description = "基准点起点 A 的 Y 坐标")] double y1,
             [ExcelArgument(Name = "x2", Description = "基准点终点 B 的 X 坐标")] double x2,
             [ExcelArgument(Name = "y2", Description = "基准点终点 B 的 Y 坐标")] double y2,
             [ExcelArgument(Name = "points", Description = "测量的点 连续单元格 每行为 [x, y, z]")] double[,] points,
@@ -135,7 +135,7 @@ namespace hdm
                 }
                 area += xCoords[n - 1] * yCoords[0] - yCoords[n - 1] * xCoords[0];
 
-                return area / 2.0;
+                return Math.Abs(area) / 2.0;
             }
             catch
             {
@@ -196,92 +196,63 @@ namespace hdm
             return res;
         }
 
-        [ExcelFunction(Name = "LL_slope宽度_横坡", Description = "已知里程，计算对应的 左宽度、左横坡、右宽度、右横坡", Category = "测量计算")]
-        public static object LL_slope宽度_横坡(
-     [ExcelArgument(Name = "name", Description = "路线名称")] string name,
-     [ExcelArgument(Name = "k", Description = "桩号")] double k)
+        private static LuJiCheDaoJieGuoBao EvalRoadDao(string name, double k)
         {
-            // 1. 自动加载并缓存数据
-            if (!Data.slope.ContainsKey(name + "leftslope"))
-            {
-                string filePath = $"{xllPath}/{name}/{name}.leftslope";
-                double[,]? loaded = File.Exists(filePath) ? LL.ReadDataFromFile(filePath, 3) : null;
-                Data.slope[name + "leftslope"] = (loaded != null && loaded.Length > 0) ? loaded : null;
-
-                filePath = $"{xllPath}/{name}/{name}.rightslope";
-                loaded = File.Exists(filePath) ? LL.ReadDataFromFile(filePath, 3) : null;
-                Data.slope[name + "rightslope"] = (loaded != null && loaded.Length > 0) ? loaded : null;
-            }
-
-            double[,]? leftslope = Data.slope[name + "leftslope"];
-            double[,]? rightslope = Data.slope[name + "rightslope"];
-
-            // 2. 数据源完整性检查
-            if (leftslope == null || rightslope == null) return $"❌ 线路或坡度数据错误！{folderTips}";
-
-            // 3. 初始化默认返回值数组：[左宽度, 左横坡, 右宽度, 右横坡]
-            double[] result = { -99999.0, -99999.0, -99999.0, -99999.0 };
-
-            // 4. 纯净核心：左侧数据内插计算（列1为宽度，列2为横坡）
-            for (var i = 0; i < leftslope.GetLength(0) - 1; i++)
-            {
-                if (k >= leftslope[i, 0] && k <= leftslope[i + 1, 0])
-                {
-                    double dx = leftslope[i + 1, 0] - leftslope[i, 0];
-                    double factor = (k - leftslope[i, 0]) / dx; // 计算桩号占比因子
-
-                    result[0] = leftslope[i, 1] + (leftslope[i + 1, 1] - leftslope[i, 1]) * factor; // 左宽度
-                    result[1] = leftslope[i, 2] + (leftslope[i + 1, 2] - leftslope[i, 2]) * factor; // 左横坡
-                    break;
-                }
-            }
-
-            // 5. 纯净核心：右侧数据内插计算（列1为宽度，列2为横坡）
-            for (var i = 0; i < rightslope.GetLength(0) - 1; i++)
-            {
-                if (k >= rightslope[i, 0] && k <= rightslope[i + 1, 0])
-                {
-                    double dx = rightslope[i + 1, 0] - rightslope[i, 0];
-                    double factor = (k - rightslope[i, 0]) / dx; // 计算桩号占比因子
-
-                    result[2] = rightslope[i, 1] + (rightslope[i + 1, 1] - rightslope[i, 1]) * factor; // 右宽度
-                    result[3] = rightslope[i, 2] + (rightslope[i + 1, 2] - rightslope[i, 2]) * factor; // 右横坡
-                    break;
-                }
-            }
-
-            // 6. 返回一维数组（Excel-DNA 在新版 Excel 中会自动向右溢出到 4 个单元格）
-            return result;
+            var (pd, road) = HdmProjectManager.ResolveProjectAndRoad(name);
+            var calc = pd.GetCalculatorForRoad(road);
+            return LuJiYaoSuYinQing.GetCrosectonXy(k, 0.0, calc.LeftWidths, calc.RightWidths);
         }
 
-
-        // 4️⃣ 已知里程，计算对应的 路面宽度
-        [ExcelFunction(Name = "LL_width", Description = "已知里程，计算对应的 路面宽度 ", Category = "测量计算")]
-        public static object LL_width(
-            [ExcelArgument(Name = "name", Description = "路线名称")] string name,
-            [ExcelArgument(Name = "k", Description = "桩号")] double k)
+        [ExcelFunction(Name = "LL_left_width", Description = "已知桩号计算左侧路面总宽度（米，单值返回）", Category = "测量计算")]
+        public static object LL_left_width(
+            [ExcelArgument(Name = "name", Description = "项目名称（默认主线）或 项目名称-路线名称")] string name,
+            [ExcelArgument(Name = "k", Description = "桩号（米）")] double k)
         {
-            if (!Data.width.ContainsKey(name))
-            {
-                string filePath = $"{xllPath}/{name}/width.txt";
-                double[,]? loaded = File.Exists(filePath) ? LL.ReadDataFromFile(filePath, 3) : null;
-                Data.width[name] = (loaded != null && loaded.Length > 0) ? loaded : null;
-            }
-
-            double[,]? width = Data.width[name];
-            if (width == null) return $"❌ 线路错误！{folderTips}";
-
-            // 💡 提炼出来唯一的纯净核心：只在这里跑一次循环计算
-            for (var i = 0; i < width.GetLength(0); i++)
-            {
-                if (k >= width[i, 0] && k <= width[i, 1])
-                {
-                    return width[i, 2];
-                }
-            }
-            return $"❌ 桩号 K{k} 超出路宽配置范围！"; // 人性化兜底提示
+            try { var dao = EvalRoadDao(name, k); return Math.Round(dao.ZuoBanKuai?.Sum(b => b[0]) ?? 0.0, 3); }
+            catch (Exception ex) { return $"❌ {ex.Message}"; }
         }
 
+        [ExcelFunction(Name = "LL_right_width", Description = "已知桩号计算右侧路面总宽度（米，单值返回）", Category = "测量计算")]
+        public static object LL_right_width(
+            [ExcelArgument(Name = "name", Description = "项目名称（默认主线）或 项目名称-路线名称")] string name,
+            [ExcelArgument(Name = "k", Description = "桩号（米）")] double k)
+        {
+            try { var dao = EvalRoadDao(name, k); return Math.Round(dao.YouBanKuai?.Sum(b => b[0]) ?? 0.0, 3); }
+            catch (Exception ex) { return $"❌ {ex.Message}"; }
+        }
+
+        [ExcelFunction(Name = "LL_left_slope", Description = "已知桩号计算左侧路面横坡（%，单值返回）", Category = "测量计算")]
+        public static object LL_left_slope(
+            [ExcelArgument(Name = "name", Description = "项目名称（默认主线）或 项目名称-路线名称")] string name,
+            [ExcelArgument(Name = "k", Description = "桩号（米）")] double k)
+        {
+            try { var dao = EvalRoadDao(name, k); return (dao.ZuoBanKuai != null && dao.ZuoBanKuai.Length > 0) ? Math.Round(dao.ZuoBanKuai[0][1], 3) : 0.0; }
+            catch (Exception ex) { return $"❌ {ex.Message}"; }
+        }
+
+        [ExcelFunction(Name = "LL_right_slope", Description = "已知桩号计算右侧路面横坡（%，单值返回）", Category = "测量计算")]
+        public static object LL_right_slope(
+            [ExcelArgument(Name = "name", Description = "项目名称（默认主线）或 项目名称-路线名称")] string name,
+            [ExcelArgument(Name = "k", Description = "桩号（米）")] double k)
+        {
+            try { var dao = EvalRoadDao(name, k); return (dao.YouBanKuai != null && dao.YouBanKuai.Length > 0) ? Math.Round(dao.YouBanKuai[^1][1], 3) : 0.0; }
+            catch (Exception ex) { return $"❌ {ex.Message}"; }
+        }
+
+        [ExcelFunction(Name = "LLZK", Description = "【左宽】已知桩号计算左侧路面总宽度（米）", Category = "测量计算")]
+        public static object LLZK([ExcelArgument(Name = "项目或路线", Description = "项目名称或 项目名称-路线名称")] string name, [ExcelArgument(Name = "桩号", Description = "计算桩号（米）")] double k) => LL_left_width(name, k);
+
+        [ExcelFunction(Name = "LLYK", Description = "【右宽】已知桩号计算右侧路面总宽度（米）", Category = "测量计算")]
+        public static object LLYK([ExcelArgument(Name = "项目或路线", Description = "项目名称或 项目名称-路线名称")] string name, [ExcelArgument(Name = "桩号", Description = "计算桩号（米）")] double k) => LL_right_width(name, k);
+
+        [ExcelFunction(Name = "LLZP", Description = "【左坡】已知桩号计算左侧路面横坡（%）", Category = "测量计算")]
+        public static object LLZP([ExcelArgument(Name = "项目或路线", Description = "项目名称或 项目名称-路线名称")] string name, [ExcelArgument(Name = "桩号", Description = "计算桩号（米）")] double k) => LL_left_slope(name, k);
+
+        [ExcelFunction(Name = "LLYP", Description = "【右坡】已知桩号计算右侧路面横坡（%）", Category = "测量计算")]
+        public static object LLYP([ExcelArgument(Name = "项目或路线", Description = "项目名称或 项目名称-路线名称")] string name, [ExcelArgument(Name = "桩号", Description = "计算桩号（米）")] double k) => LL_right_slope(name, k);
+
+        [ExcelFunction(Name = "LL_jd2pqx", Description = "交点数据转为逐桩线元表（与 LL_交点转线元 相同）", Category = "测量计算")]
+        public static double[,] LL_jd2pqx([ExcelArgument(Name = "jds", Description = "[第一行为:jdx,jdy,起点里程,0,0] 剩余为[jdx,jdy,ls1,ls2,r]")] double[,] jds) => LL.hua_JD2PQX(jds);
 
         [ExcelFunction(Name = "LL_交点转线元", Description = "交点数据转为线元", Category = "测量计算")]
         public static double[,] LL_交点转线元([ExcelArgument(Name = "jds", Description = "[第一行为:jdx,jdy,起点里程,0,0]\n剩余为[jdx,jdy,ls1,ls2,r]")] double[,] jds)
@@ -359,6 +330,36 @@ namespace hdm
             }
             catch (Exception ex) { return $"❌ {ex.Message}"; }
         }
+
+        [ExcelFunction(Name = "LL_fill_area", Description = "计算公路横断面填方面积（㎡，单值返回）", Category = "公路横断面")]
+        public static object LL_fill_area([ExcelArgument(Name = "name", Description = "项目名称或 项目名称-路线名称")] string name, [ExcelArgument(Name = "k", Description = "桩号（米）")] double k)
+        {
+            try { var (pd, road) = HdmProjectManager.ResolveProjectAndRoad(name); var res = pd.GetCalculatorForRoad(road).Compute(k); return (!res.Success || res.Result == null) ? $"❌ {res.ErrorMessage}" : Math.Round(res.Result.FillArea, 3); }
+            catch (Exception ex) { return $"❌ {ex.Message}"; }
+        }
+
+        [ExcelFunction(Name = "LL_cut_area", Description = "计算公路横断面挖方面积（㎡，单值返回）", Category = "公路横断面")]
+        public static object LL_cut_area([ExcelArgument(Name = "name", Description = "项目名称或 项目名称-路线名称")] string name, [ExcelArgument(Name = "k", Description = "桩号（米）")] double k)
+        {
+            try { var (pd, road) = HdmProjectManager.ResolveProjectAndRoad(name); var res = pd.GetCalculatorForRoad(road).Compute(k); return (!res.Success || res.Result == null) ? $"❌ {res.ErrorMessage}" : Math.Round(res.Result.CutArea, 3); }
+            catch (Exception ex) { return $"❌ {ex.Message}"; }
+        }
+
+        [ExcelFunction(Name = "LL_clear_area", Description = "计算公路横断面清表面积（㎡，单值返回）", Category = "公路横断面")]
+        public static object LL_clear_area([ExcelArgument(Name = "name", Description = "项目名称或 项目名称-路线名称")] string name, [ExcelArgument(Name = "k", Description = "桩号（米）")] double k)
+        {
+            try { var (pd, road) = HdmProjectManager.ResolveProjectAndRoad(name); var res = pd.GetCalculatorForRoad(road).Compute(k); return (!res.Success || res.Result == null) ? $"❌ {res.ErrorMessage}" : Math.Round(res.Result.ClearArea, 3); }
+            catch (Exception ex) { return $"❌ {ex.Message}"; }
+        }
+
+        [ExcelFunction(Name = "LLTFM", Description = "【填方面积】计算公路横断面填方面积（㎡）", Category = "公路横断面")]
+        public static object LLTFM([ExcelArgument(Name = "项目或路线", Description = "项目名称或 项目名称-路线名称")] string name, [ExcelArgument(Name = "桩号", Description = "计算桩号（米）")] double k) => LL_fill_area(name, k);
+
+        [ExcelFunction(Name = "LLWFM", Description = "【挖方面积】计算公路横断面挖方面积（㎡）", Category = "公路横断面")]
+        public static object LLWFM([ExcelArgument(Name = "项目或路线", Description = "项目名称或 项目名称-路线名称")] string name, [ExcelArgument(Name = "桩号", Description = "计算桩号（米）")] double k) => LL_cut_area(name, k);
+
+        [ExcelFunction(Name = "LLQBM", Description = "【清表面积】计算公路横断面清表面积（㎡）", Category = "公路横断面")]
+        public static object LLQBM([ExcelArgument(Name = "项目或路线", Description = "项目名称或 项目名称-路线名称")] string name, [ExcelArgument(Name = "桩号", Description = "计算桩号（米）")] double k) => LL_clear_area(name, k);
 
         [ExcelFunction(Name = "LL_hdm_layers", Description = "计算公路横断面各结构层面积明细", Category = "公路横断面")]
         public static object LL_hdm_layers(
