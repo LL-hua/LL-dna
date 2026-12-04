@@ -1,5 +1,7 @@
-name: Build Check
+name: Build and Release XLL
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -9,4 +11,14 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - name: Build Release
-        run: dotnet build LLexcel.csproj -c Release
+        run: dotnet clean LLexcel.csproj -c Release && dotnet build LLexcel.csproj -c Release
+      - name: Package & Upload to Latest Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          Copy-Item "bin\Release\net8.0-windows\publish\LL64-packed.xll" "LL-AddIn64.xll" -Force
+          Copy-Item "bin\Release\net8.0-windows\publish\LL-packed.xll" "LL-AddIn32.xll" -Force
+          $tag = gh release view --json tagName --jq '.tagName'
+          if (-not $tag) { $tag = "v1.0.0"; gh release create $tag --title "LL-dna 最新正式版 (.xll)" }
+          gh release upload $tag LL-AddIn64.xll LL-AddIn32.xll --clobber
