@@ -21,67 +21,65 @@ public partial class MyRibbon
         });
     }
 
-    private static List<double> GetStationsFromSelectionOrColumn()
+    private List<double> GetStationsFromSelectionOrColumn()
     {
         var result = new List<double>();
-        object selObj = XlCall.Excel(XlCall.xlfSelection);
-        if (selObj is not ExcelReference selRef) return result;
-
-        int rFirst = selRef.RowFirst, rLast = selRef.RowLast;
-        int cFirst = selRef.ColumnFirst, cLast = selRef.ColumnLast;
-
-        if (rLast > rFirst || cLast > cFirst)
+        try
         {
-            object raw = XlCall.Excel(XlCall.xlCoerce, selRef);
-            if (raw is object[,] mat)
+            object selObj = XlCall.Excel(XlCall.xlfSelection);
+            if (selObj is ExcelReference selRef)
             {
-                for (int r = 0; r < mat.GetLength(0); r++)
-                    for (int c = 0; c < mat.GetLength(1); c++)
-                        if (TryExtractStation(mat[r, c], out double k)) result.Add(k);
+                int rFirst = selRef.RowFirst, rLast = selRef.RowLast;
+                int cFirst = selRef.ColumnFirst, cLast = selRef.ColumnLast;
+                if (rLast > rFirst || cLast > cFirst)
+                {
+                    object raw = XlCall.Excel(XlCall.xlCoerce, selRef);
+                    if (raw is object[,] mat)
+                    {
+                        for (int r = 0; r < mat.GetLength(0); r++)
+                            for (int c = 0; c < mat.GetLength(1); c++)
+                                if (TryExtractStation(mat[r, c], out double k)) result.Add(k);
+                    }
+                    else if (TryExtractStation(raw, out double singleK))
+                        result.Add(singleK);
+                }
+                else
+                {
+                    var sheetRef = new ExcelReference(0, 65535, cFirst, cFirst, selRef.SheetId);
+                    object colRaw = XlCall.Excel(XlCall.xlCoerce, sheetRef);
+                    if (colRaw is object[,] colMat)
+                    {
+                        int rows = colMat.GetLength(0), startRow = rFirst;
+                        while (startRow > 0 && TryExtractStation(colMat[startRow - 1, 0], out _)) startRow--;
+                        for (int r = startRow; r < rows; r++)
+                        {
+                            if (TryExtractStation(colMat[r, 0], out double k)) result.Add(k);
+                            else if (result.Count > 0) break;
+                        }
+                    }
+                }
             }
-            else if (TryExtractStation(raw, out double singleK))
-                result.Add(singleK);
-            return result;
         }
+        catch { }
 
-        var sheetRef = new ExcelReference(0, 65535, cFirst, cFirst, selRef.SheetId);
-        object colRaw = XlCall.Excel(XlCall.xlCoerce, sheetRef);
-        if (colRaw is object[,] colMat)
+        if (result.Count == 0)
         {
-            int rows = colMat.GetLength(0);
-            int startRow = rFirst;
-            while (startRow > 0 && TryExtractStation(colMat[startRow - 1, 0], out _))
-                startRow--;
-
-            for (int r = startRow; r < rows; r++)
+            try
             {
-                if (TryExtractStation(colMat[r, 0], out double k))
-                    result.Add(k);
-                else if (result.Count > 0)
-                    break;
+                string projName = _hdmPaneCtrl?.Config.LastProjectName ?? "";
+                if (string.IsNullOrWhiteSpace(projName))
+                    projName = CollectAvailableProjects().FirstOrDefault() ?? "";
+                if (!string.IsNullOrWhiteSpace(projName))
+                {
+                    var (pd, _) = HdmProjectManager.ResolveProjectAndRoad(projName);
+                    if (pd.Kzb != null)
+                        for (int i = 0; i < pd.Kzb.GetLength(0); i++)
+                            if (!double.IsNaN(pd.Kzb[i, 0])) result.Add(pd.Kzb[i, 0]);
+                }
             }
+            catch { }
         }
         return result;
-    }
-
-    private static bool TryExtractStation(object? val, out double k)
-    {
-        k = 0;
-        if (val == null || val is ExcelEmpty || val is ExcelError) return false;
-        if (val is double d) { k = d; return true; }
-        string s = val.ToString()?.Trim().ToUpperInvariant() ?? "";
-        if (string.IsNullOrEmpty(s)) return false;
-        if (s.StartsWith("K"))
-        {
-            var parts = s.Substring(1).Split('+');
-            if (parts.Length == 2 && double.TryParse(parts[0], out double km) && double.TryParse(parts[1], out double m))
-            {
-                k = km * 1000.0 + m;
-                return true;
-            }
-            return false;
-        }
-        return double.TryParse(s, out k);
     }
 
     private CustomTaskPane? _hdmTaskPane;

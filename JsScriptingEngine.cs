@@ -40,8 +40,7 @@ public static class JsScriptingEngine
 
     public static string GetScriptsDir()
     {
-        string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "LL_Scripts");
-        try { object wb = XlCall.Excel(XlCall.xlfGetDocument, 2); if (wb is string s && Directory.Exists(s)) dir = Path.Combine(s, "LL_Scripts"); } catch { }
+        string dir = Path.Combine(Path.GetDirectoryName(ExcelDnaUtil.XllPath) ?? AppDomain.CurrentDomain.BaseDirectory, "LL_Scripts");
         if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
         string fnFile = Path.Combine(dir, "function.js");
         if (!File.Exists(fnFile))
@@ -57,12 +56,16 @@ public static class JsScriptingEngine
             if (!File.Exists(_funcFilePath)) return 0;
             string code = File.ReadAllText(_funcFilePath, Encoding.UTF8);
             var candidates = new List<(string fn, string[] args, string desc)>();
-            foreach (Match m in Regex.Matches(code, @"(?://\s*@desc\s+([^\r\n]+)\r?\n\s*)?function\s+([a-zA-Z_\u4e00-\u9fa5][\w\u4e00-\u9fa5]*)\s*\(([^)]*)\)"))
+            foreach (Match m in Regex.Matches(code, @"((?://\s*@(?:desc|param)\s+[^\r\n]+\r?\n\s*)*)function\s+([a-zA-Z_\u4e00-\u9fa5][\w\u4e00-\u9fa5]*)\s*\(([^)]*)\)"))
             {
-                string desc = m.Groups[1].Success ? m.Groups[1].Value.Trim() : "function.js 自定义公式";
+                string doc = m.Groups[1].Value;
+                var dm = Regex.Match(doc, @"@desc\s+([^\r\n]+)");
+                string desc = dm.Success ? dm.Groups[1].Value.Trim() : "function.js 自定义公式";
+                var pMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (Match pm in Regex.Matches(doc, @"@param\s+(\S+)\s+([^\r\n]+)")) pMap[pm.Groups[1].Value.Trim()] = pm.Groups[2].Value.Trim();
                 string fn = m.Groups[2].Value.Trim();
                 if (_registeredNames.Contains(fn) || fn.StartsWith("hua_", StringComparison.OrdinalIgnoreCase) || fn.StartsWith("LL_", StringComparison.OrdinalIgnoreCase)) continue;
-                string[] args = m.Groups[3].Value.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(a => a.Trim()).ToArray();
+                string[] args = m.Groups[3].Value.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(a => a.Trim()).Select(a => pMap.TryGetValue(a, out var pd) ? $"{a}|{pd}" : a).ToArray();
                 candidates.Add((fn, args, desc));
             }
             if (candidates.Count == 0) return 0;
@@ -80,11 +83,12 @@ public static class JsScriptingEngine
                 for (int i = 0; i < args.Length; i++) { il.Emit(OpCodes.Dup); il.Emit(OpCodes.Ldc_I4, i); il.Emit(OpCodes.Ldarg, i); il.Emit(OpCodes.Stelem_Ref); }
                 il.Emit(OpCodes.Call, invoke); il.Emit(OpCodes.Ret);
                 fnAttrs.Add(new ExcelFunctionAttribute { Name = fn, Category = "刘建华JS公式", Description = desc });
-                argAttrs.Add(args.Select(a => (object)new List<object> { new ExcelArgumentAttribute { Name = a } }).ToList());
+                argAttrs.Add(args.Select(a => (object)new List<object> { new ExcelArgumentAttribute { Name = a.Split('|')[0], Description = a.Contains('|') ? a.Split('|')[1] : $"参数 {a}" } }).ToList());
                 _registeredNames.Add(fn);
             }
             var built = tb.CreateType();
             ExcelIntegration.RegisterMethods(candidates.Select(c => built.GetMethod(c.fn)!).ToList(), fnAttrs, argAttrs);
+            try { ExcelDna.IntelliSense.IntelliSenseServer.Refresh(); } catch { }
             return candidates.Count;
         }
         catch { return 0; }
