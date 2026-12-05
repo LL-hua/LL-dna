@@ -9,6 +9,7 @@ namespace LLexcel;
 
 public class PurePdfBuilder
 {
+    private static readonly Lazy<ShxFontTool?> _shx = new(ShxFontTool.TryLoad);
     private static readonly Lazy<MiniTtfSubset?> _ttf = new(MiniTtfSubset.Load);
     private readonly double _pageW, _pageH;
     private readonly List<StringBuilder> _pages = new();
@@ -54,19 +55,20 @@ public class PurePdfBuilder
     public void AddTextMm(string text, double xMm, double yMm, double hMm, double rotDeg = 0, int align = 0, double r = 0, double g = 0, double b = 0)
     {
         if (string.IsNullOrEmpty(text)) return;
+        var shx = _shx.Value;
         var f = _ttf.Value;
         double fontPt = Math.Max(3.5, MmToPt(hMm) * 1.15);
         double rad = rotDeg * Math.PI / 180.0, cos = Math.Cos(rad), sin = Math.Sin(rad);
 
-        if (f != null && _chars.Count < 250)
+        if ((shx != null || f != null) && _chars.Count < 250)
         {
-            double estW = text.Sum(c => f.AdvEm(c) * fontPt * 0.85);
+            double estW = text.Sum(c => (shx != null ? shx.AdvEm(c) : f!.AdvEm(c)) * fontPt * 0.85);
             double dx = align == 1 || align == 4 ? -estW * 0.5 : (align == 2 ? -estW : 0);
             double dy = align == 4 ? -fontPt * 0.35 : 0;
             double px = MmToPt(xMm) + dx * cos - dy * sin, py = MmToPt(yMm) + dx * sin + dy * cos;
             var hex = new StringBuilder(text.Length * 2);
             foreach (char c in text) hex.Append(RegChar(c).ToString("X2"));
-            _cur.AppendLine($"BT /F1 {fontPt:F2} Tf 85 Tz {r:F3} {g:F3} {b:F3} rg {cos:F5} {sin:F5} {-sin:F5} {cos:F5} {px:F2} {py:F2} Tm <{hex}> Tj ET");
+            _cur.AppendLine($"BT /F1 {fontPt:F2} Tf 85 Tz {r:F3} {g:F3} {b:F3} RG {r:F3} {g:F3} {b:F3} rg {cos:F5} {sin:F5} {-sin:F5} {cos:F5} {px:F2} {py:F2} Tm <{hex}> Tj ET");
         }
         else
         {
@@ -108,13 +110,15 @@ public class PurePdfBuilder
         offsets[4] = outBytes.Count;
         W($"4 0 obj\n<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light /Encoding /UniGB-UCS2-H /DescendantFonts [{cidId} 0 R] >>\nendobj\n");
 
+        var shx = _shx.Value;
         var f = _ttf.Value;
-        if (f != null && _chars.Count > 0)
+        if ((shx != null || f != null) && _chars.Count > 0)
         {
             var cp = new StringBuilder("<< "); var diffs = new StringBuilder("[ 1 "); var ws = new List<int>();
             for (int i = 0; i < _chars.Count; i++)
             {
-                var (proc, w) = f.GlyphProc(_chars[i]);
+                char ch = _chars[i];
+                var (proc, w) = (shx != null && (ch < 128 || shx.GetGlyphPolylines(ch).Count > 0 || f == null)) ? shx.GlyphProc(ch) : f!.GlyphProc(ch);
                 int pid = AddStream(enc.GetBytes(proc));
                 cp.Append($"/g{i + 1} {pid} 0 R "); diffs.Append($"/g{i + 1} "); ws.Add(w);
             }
