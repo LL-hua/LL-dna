@@ -153,6 +153,39 @@ public class PrintCanvas : IHdmCanvas
 
 public class AcadComCanvas : IHdmCanvas
 {
+    public void BeginDocument(int totalPages, double frameW, double frameH, double frameGap, bool useFrame) { }
+    public void BeginPage(int pageIndex) { }
+    public (double w, double h) MeasureText(string text, double textH, double rotDeg = 0)
+    {
+        double w = 0;
+        foreach (char c in text ?? "") w += (c > 127 ? 1.0 : _widthFactor) * textH;
+        double h = textH;
+        return Math.Abs(rotDeg) > 45 ? (h, w) : (w, h);
+    }
+    public void AddTable(double startX, double startY, string title, List<string[]> rows, double[] colWidths, double rowH, double textH, string layer)
+    {
+        if (rows == null || rows.Count == 0) return;
+        double totalW = 0; foreach (double cw in colWidths) totalW += cw;
+        double titleH = rowH * 1.4, totalH = titleH + rows.Count * rowH;
+        AddLine(startX, startY, startX + totalW, startY, layer);
+        AddLine(startX, startY - titleH, startX + totalW, startY - titleH, layer);
+        AddLine(startX, startY, startX, startY - totalH, layer);
+        AddLine(startX + totalW, startY, startX + totalW, startY - totalH, layer);
+        AddText(title, startX + totalW * 0.5, startY - titleH * 0.5, textH * 1.3, layer, 0, 4);
+        double cx = startX;
+        for (int c = 0; c < colWidths.Length - 1; c++) { cx += colWidths[c]; AddLine(cx, startY - titleH, cx, startY - totalH, layer); }
+        for (int r = 0; r < rows.Count; r++)
+        {
+            double topY = startY - titleH - r * rowH, botY = topY - rowH;
+            AddLine(startX, botY, startX + totalW, botY, layer);
+            double cellX = startX;
+            for (int c = 0; c < colWidths.Length; c++)
+            {
+                AddText(c < rows[r].Length ? rows[r][c] : "", cellX + colWidths[c] * 0.5, (topY + botY) * 0.5, textH, layer, 0, 4);
+                cellX += colWidths[c];
+            }
+        }
+    }
     private readonly double _widthFactor;
     private readonly List<object> _cmds = new();
     public bool IsCadSyntax => true;
