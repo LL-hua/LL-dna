@@ -158,7 +158,7 @@ public class AcadComCanvas : IHdmCanvas
     private readonly List<object> _cmds = new();
     public bool IsCadSyntax => true;
 
-    public AcadComCanvas(HdmPlotConfig cfg, Action<string>? log = null) { _cfg = cfg; _log = log; }
+    public AcadComCanvas(dynamic acad, HdmPlotConfig cfg) { _cfg = cfg; }
 
     public void BeginDocument(int totalPages, double frameW, double frameH, double frameGap, bool useFrame) { }
     public void BeginPage(int pageIndex) { }
