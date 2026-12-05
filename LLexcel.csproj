@@ -12,6 +12,7 @@
 		<LangVersion>latest</LangVersion>
 		<ExcelAddInInclude>Jint.dll</ExcelAddInInclude>
 	 
+			<DefaultItemExcludes>$(DefaultItemExcludes);LLAcadBridge\**</DefaultItemExcludes>
 	</PropertyGroup>
 
 	<PropertyGroup Condition="'$(TargetFramework)'=='net48'">
@@ -40,4 +41,8 @@
 	
 	
 	
+	<ItemGroup>
+		<EmbeddedResource Include="LLAcadBridge\bin\Release\net48\LLAcadBridge.dll" LogicalName="LLAcadBridge_net48.dll" Condition="Exists('LLAcadBridge\bin\Release\net48\LLAcadBridge.dll')" />
+		<EmbeddedResource Include="LLAcadBridge\bin\Release\net8.0-windows\LLAcadBridge.dll" LogicalName="LLAcadBridge_net8.dll" Condition="Exists('LLAcadBridge\bin\Release\net8.0-windows\LLAcadBridge.dll')" />
+	</ItemGroup>
 </Project>

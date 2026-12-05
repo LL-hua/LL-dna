@@ -153,100 +153,40 @@ public class PrintCanvas : IHdmCanvas
 
 public class AcadComCanvas : IHdmCanvas
 {
-    private readonly dynamic _ms, _doc;
-    private readonly string _textStyle;
-    private readonly double _wf;
-    private readonly HashSet<string> _layers = new();
+    private readonly double _widthFactor;
+    private readonly List<object> _cmds = new();
     public bool IsCadSyntax => true;
 
-    public AcadComCanvas(dynamic ms, HdmPlotConfig cfg)
-    {
-        _ms = ms; _doc = ms.Document;
-        _wf = Math.Clamp(cfg.TextWidthFactor, 0.4, 1.5);
-        _textStyle = "HDM_STYLE";
-        MyRibbon.SafeComCall(() =>
-        {
-            dynamic styles = _doc.TextStyles, st;
-            try { st = styles.Item(_textStyle); } catch { st = styles.Add(_textStyle); }
-            try { st.fontFile = cfg.ShxFontName; } catch { }
-            if (!string.IsNullOrWhiteSpace(cfg.BigFontName)) try { st.BigFontFile = cfg.BigFontName; } catch { }
-            try { st.Width = _wf; } catch { }
-        });
-    }
+    public AcadComCanvas(HdmPlotConfig? cfg = null) => _widthFactor = cfg?.FontWidthFactor ?? 0.72;
 
-    public void EnsureLayer(string name, int aciColor)
-    {
-        _layers.Add(name);
-        MyRibbon.SafeComCall(() => { dynamic l = _doc.Layers.Add(name); l.Color = aciColor; });
-    }
+    public void EnsureLayer(string name, int color = 7) => _cmds.Add(new { cmd = "layer", name, color });
 
-    public void BeginDocument(int totalPages, double frameW, double frameH, double frameGap, bool useFrame)
-    {
-        MyRibbon.SafeComCall(() =>
-        {
-            for (int i = (int)_ms.Count - 1; i >= 0; i--)
-            {
-                dynamic ent = _ms.Item(i);
-                if (_layers.Contains((string)ent.Layer)) ent.Delete();
-            }
-        });
-    }
-
-    public void BeginPage(int pageIndex) { }
-
-    public void AddLine(double x1, double y1, double x2, double y2, string layer)
-    {
-        MyRibbon.SafeComCall(() => { dynamic l = _ms.AddLine(new[] { x1, y1, 0.0 }, new[] { x2, y2, 0.0 }); l.Layer = layer; l.Color = 256; });
-    }
+    public void AddLine(double x1, double y1, double x2, double y2, string layer) =>
+        _cmds.Add(new { cmd = "line", layer, x1, y1, x2, y2 });
 
     public void AddPolyline(double[][] pts, string layer, bool closed = false)
     {
-        if (pts.Length < 2) return;
-        double[] v = new double[pts.Length * 2];
-        for (int i = 0; i < pts.Length; i++) { v[i * 2] = pts[i][0]; v[i * 2 + 1] = pts[i][1]; }
-        MyRibbon.SafeComCall(() => { dynamic p = _ms.AddLightWeightPolyline(v); if (closed) p.Closed = true; p.Layer = layer; p.Color = 256; });
+        if (pts != null && pts.Length >= 2)
+            _cmds.Add(new { cmd = "pline", layer, closed, points = pts });
     }
 
-    public void AddText(string text, double x, double y, double height, string layer, double rotDeg = 0.0, int align = 0)
+    public void AddText(string text, double x, double y, double h, string layer, double rotDeg = 0, int align = 0) =>
+        _cmds.Add(new { cmd = "text", layer, x, y, text, height = h, rot = rotDeg, align, widthFactor = _widthFactor });
+
+    public void SaveOrFinish(string? outputPath)
     {
-        double rot = rotDeg * Math.PI / 180.0;
-        MyRibbon.SafeComCall(() =>
+        int drawn = AcadBridgeClient.DrawBatch(_cmds);
+        if (drawn >= 0)
         {
-            dynamic t = _ms.AddText(text, new[] { x, y, 0.0 }, height);
-            try { t.StyleName = _textStyle; t.ScaleFactor = _wf; } catch { }
-            t.Layer = layer; t.Color = 256;
-            if (Math.Abs(rot) > 1e-6) t.Rotation = rot;
-            if (align != 0) { t.Alignment = align; t.TextAlignmentPoint = new[] { x, y, 0.0 }; }
-        });
+            try
+            {
+                dynamic acad = autocadexcel.myutiles.GetObject("AutoCAD.Application");
+                acad?.ZoomExtents();
+            }
+            catch { }
+            return;
+        }
+        // 若当前 CAD 无法加载 .NET 桥接器，自动无缝回退原生 COM 模式
+        MyRibbon.DrawCommandsToActiveAutoCAD(_cmds);
     }
-
-    public void AddTable(double tlX, double tlY, string title, List<string[]> rows, double[] colW, double rowH, double textH, string layer)
-    {
-        MyRibbon.SafeComCall(() =>
-        {
-            dynamic tb = _ms.AddTable(new[] { tlX, tlY, 0.0 }, rows.Count + 1, colW.Length, rowH * 1.6, 14.0);
-            tb.Layer = layer; tb.Color = 256; tb.RegenerateTableSuppressed = true;
-            for (int c = 0; c < colW.Length; c++) tb.SetColumnWidth(c, colW[c]);
-            tb.SetRowHeight(0, rowH * 2.2); tb.SetText(0, 0, title); tb.SetCellTextHeight(0, 0, textH * 1.4); tb.SetCellAlignment(0, 0, 5);
-            for (int r = 0; r < rows.Count; r++) { tb.SetRowHeight(r + 1, rowH * 1.6); for (int c = 0; c < colW.Length; c++) { tb.SetText(r + 1, c, rows[r][c]); tb.SetCellTextHeight(r + 1, c, textH); tb.SetCellAlignment(r + 1, c, 5); } }
-            tb.RegenerateTableSuppressed = false; tb.RecomputeTableBlock(true);
-        });
-    }
-
-    public (double w, double h) MeasureText(string text, double height, double rotDeg)
-    {
-        double w = text.Length * height * _wf * 0.75, h = height, rot = rotDeg * Math.PI / 180.0;
-        MyRibbon.SafeComCall(() =>
-        {
-            dynamic t = _ms.AddText(text, new[] { 0.0, 0.0, 0.0 }, height);
-            try { t.StyleName = _textStyle; t.ScaleFactor = _wf; } catch { }
-            if (Math.Abs(rot) > 1e-6) t.Rotation = rot;
-            t.GetBoundingBox(out object minPt, out object maxPt);
-            if (minPt is double[] a && maxPt is double[] b) { w = Math.Max(0.1, b[0] - a[0]); h = Math.Max(0.1, b[1] - a[1]); }
-            t.Delete();
-        });
-        return (w, h);
-    }
-
-    public void SaveOrFinish(string? outputPath) => MyRibbon.SafeComCall(() => _doc.Application.ZoomExtents());
 }
