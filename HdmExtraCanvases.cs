@@ -158,7 +158,7 @@ public class AcadComCanvas : IHdmCanvas
     private readonly List<object> _cmds = new();
     public bool IsCadSyntax => true;
 
-    public AcadComCanvas(dynamic acad, HdmPlotConfig cfg) { _cfg = cfg; }
+    public AcadComCanvas(dynamic acad, HdmPlotConfig cfg) { _cfg = cfg ?? new HdmPlotConfig(); _cmds.Add(new { cmd = "style", name = "HDM_STYLE", shx = _cfg.ShxFontName, bigFont = _cfg.BigFontName, widthFactor = _cfg.TextWidthFactor }); }
 
     public void BeginDocument(int totalPages, double frameW, double frameH, double frameGap, bool useFrame) { }
     public void BeginPage(int pageIndex) { }
@@ -170,7 +170,7 @@ public class AcadComCanvas : IHdmCanvas
             _cmds.Add(new { cmd = "pline", layer, closed, points = pts });
     }
     public void AddText(string text, double x, double y, double height, string layer, double rotDeg = 0.0, int align = 0) =>
-        _cmds.Add(new { cmd = "text", layer, x, y, text, height, rot = rotDeg, align, widthFactor = 0.72 });
+        _cmds.Add(new { cmd = "text", layer, x, y, text, height, rot = rotDeg, align, widthFactor = _cfg.TextWidthFactor });
 
     public void AddTable(double tlX, double tlY, string title, List<string[]> rows, double[] colW, double rowH, double textH, string layer)
     {
