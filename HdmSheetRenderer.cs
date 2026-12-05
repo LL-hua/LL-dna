@@ -76,10 +76,9 @@ public static class HdmSheetRenderer
                 canvas.BeginPage(pIdx);
                 double fx = (pIdx - 1) * (frameW + cfg.FrameGapMeters);
                 double x0 = fx, y0 = 0.0, x1 = fx + frameW, y1 = -frameH, m2 = margin * 0.45;
-                string fTag = cfg.FrameMode == FrameLayoutMode.A3Landscape ? "A3" : "A4";
                 canvas.AddPolyline(new[] { new[] { x0, y0 }, new[] { x1, y0 }, new[] { x1, y1 }, new[] { x0, y1 } }, L_FRAME, true);
                 canvas.AddPolyline(new[] { new[] { x0 + m2, y0 - m2 }, new[] { x1 - m2, y0 - m2 }, new[] { x1 - m2, y1 + m2 }, new[] { x0 + m2, y1 + m2 } }, L_FRAME, true);
-                canvas.AddText($"{fTag} (1:{cfg.ScaleDenominator:F0})  第 {pIdx} 页", x1 - m2 - titleH * 2.0, y1 + m2 + titleH * 0.4, titleH * 0.8, L_FRAME, 0, 2);
+                canvas.AddText($"第 {pIdx} 页 / 共 {totalPages} 页", x1 - m2 - titleH * 1.2, y1 + m2 + titleH * 0.4, titleH * 0.8, L_FRAME, 0, 2);
             }
         }
 
