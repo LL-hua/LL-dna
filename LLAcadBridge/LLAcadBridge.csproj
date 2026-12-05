@@ -12,7 +12,7 @@
     <PackageReference Include="AutoCAD.NET.Model" Version="24.2.0" ExcludeAssets="runtime" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net8.0-windows'">
-    <PackageReference Include="AutoCAD.NET.Core" Version="" ExcludeAssets="runtime" />
-    <PackageReference Include="AutoCAD.NET.Model" Version="" ExcludeAssets="runtime" />
+    <PackageReference Include="AutoCAD.NET.Core" Version="25.0.0" ExcludeAssets="runtime" />
+    <PackageReference Include="AutoCAD.NET.Model" Version="25.0.0" ExcludeAssets="runtime" />
   </ItemGroup>
 </Project>
