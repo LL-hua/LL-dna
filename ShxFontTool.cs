@@ -22,24 +22,45 @@ public sealed class ShxFontTool
         foreach (var p in paths)
         {
             if (string.IsNullOrWhiteSpace(p) || !File.Exists(p)) continue;
-            try { ParseShxData(File.ReadAllBytes(p)); } catch { }
+            ParseShxData(File.ReadAllBytes(p));
         }
     }
 
     public static ShxFontTool? TryLoad()
     {
-        var dirs = new[] { AppDomain.CurrentDomain.BaseDirectory, Directory.GetCurrentDirectory(), "/storage/BA73-022B/pdf_test" };
+        var dirs = new List<string> { AppDomain.CurrentDomain.BaseDirectory, Directory.GetCurrentDirectory() };
+        try { string? xd = Path.GetDirectoryName(ExcelDna.Integration.ExcelDnaUtil.XllPath); if (!string.IsNullOrEmpty(xd)) dirs.Add(xd); } catch { }
+        string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        if (!string.IsNullOrEmpty(pf) && Directory.Exists(Path.Combine(pf, "Autodesk")))
+        {
+            try { foreach (var d in Directory.GetDirectories(Path.Combine(pf, "Autodesk"), "AutoCAD*")) dirs.Add(Path.Combine(d, "Fonts")); } catch { }
+        }
         var files = new List<string>();
-        foreach (var d in dirs.Distinct())
+        foreach (var d in dirs.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (!Directory.Exists(d)) continue;
-            foreach (var f in Directory.GetFiles(d, "*.shx", SearchOption.TopDirectoryOnly))
-                files.Add(f);
-            foreach (var f in Directory.GetFiles(d, "*.SHX", SearchOption.TopDirectoryOnly))
-                if (!files.Contains(f)) files.Add(f);
+            foreach (var fn in new[] { "HZ.SHX", "gbcbig.shx", "hztxt.shx" })
+            {
+                string p = Path.Combine(d, fn);
+                if (File.Exists(p) && !files.Contains(p, StringComparer.OrdinalIgnoreCase)) files.Add(p);
+            }
         }
-        if (files.Count == 0) return null;
         var tool = new ShxFontTool(files.ToArray());
+        if (tool.GlyphCount < 16)
+        {
+            try
+            {
+                var asm = System.Reflection.Assembly.GetExecutingAssembly();
+                string? res = asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith("HZ.SHX", StringComparison.OrdinalIgnoreCase));
+                if (res != null)
+                {
+                    using var ms = new MemoryStream();
+                    asm.GetManifestResourceStream(res)!.CopyTo(ms);
+                    tool.ParseShxData(ms.ToArray());
+                }
+            }
+            catch { }
+        }
         return tool.GlyphCount >= 16 ? tool : null;
     }
 
@@ -148,6 +169,7 @@ public sealed class ShxFontTool
     }
     public List<List<(double x, double y)>> GetGlyphPolylines(char ch)
     {
+        if (ch == '㎡') return AsciiGlyph('㎡');
         if (ch == '：') return AsciiGlyph(':');
         if (ch == '，') return AsciiGlyph(',');
         if (ch == '．') return AsciiGlyph('.');
@@ -165,7 +187,7 @@ public sealed class ShxFontTool
             }
         }
         catch { }
-        return new();
+        throw new KeyNotFoundException($"SHX字库缺字: '{ch}' (U+{(int)ch:X4})");
     }
 
     public double AdvEm(char ch)
@@ -189,7 +211,7 @@ public sealed class ShxFontTool
         foreach (var pl in polys) foreach (var p in pl) { gMinX = Math.Min(gMinX, p.x); gMinY = Math.Min(gMinY, p.y); }
         double shiftY = (ch >= 0x4E00 && ch <= 0x9FA5 && gMinY < -12.0) ? (-10.0 - gMinY) : 0.0;
         double sc = 1000.0 / 92.0;
-        var sb = new StringBuilder($"{w} 0 d0 48 w 1 J 1 j ");
+        var sb = new StringBuilder($"{w} 0 d0 28 w 1 J 1 j ");
         foreach (var pl in polys)
         {
             if (pl.Count < 2) continue;
@@ -236,32 +258,6 @@ public sealed class ShxFontTool
         'X' => new() { P(0,92, 54,0), P(54,92, 0,0) },
         'Y' => new() { P(0,92, 28,46, 56,92), P(28,46, 28,0) },
         'Z' => new() { P(0,92, 54,92, 0,0, 54,0) },
-        'a' => new() { P(48,56, 38,64, 12,64, 0,52, 0,12, 12,0, 38,0, 48,10), P(48,64, 48,0) },
-        'b' => new() { P(0,92, 0,0), P(0,54, 10,64, 38,64, 48,54, 48,10, 38,0, 10,0, 0,10) },
-        'c' => new() { P(48,54, 38,64, 12,64, 0,52, 0,12, 12,0, 38,0, 48,10) },
-        'd' => new() { P(48,92, 48,0), P(48,54, 38,64, 12,64, 0,54, 0,10, 12,0, 38,0, 48,10) },
-        'e' => new() { P(0,32, 48,32, 48,52, 38,64, 12,64, 0,52, 0,12, 12,0, 40,0, 48,8) },
-        'f' => new() { P(42,92, 28,92, 18,82, 18,0), P(4,58, 38,58) },
-        'g' => new() { P(48,54, 38,64, 12,64, 0,54, 0,32, 12,22, 38,22, 48,32, 48,64, 48,-14, 36,-24, 12,-24, 4,-18) },
-        'h' => new() { P(0,92, 0,0), P(0,46, 12,64, 38,64, 48,52, 48,0) },
-        'i' => new() { P(22,64, 22,0), P(22,86, 22,90) },
-        'j' => new() { P(28,64, 28,-14, 18,-24, 6,-24), P(28,86, 28,90) },
-        'k' => new() { P(0,92, 0,0), P(46,64, 0,26, 48,0) },
-        'l' => new() { P(18,92, 18,8, 26,0, 34,0) },
-        'm' => new() { P(0,0, 0,64), P(0,52, 10,64, 22,64, 30,52, 30,0), P(30,52, 40,64, 50,64, 58,52, 58,0) },
-        'n' => new() { P(0,0, 0,64), P(0,50, 12,64, 38,64, 48,52, 48,0) },
-        'o' => new() { P(12,64, 38,64, 48,52, 48,12, 38,0, 12,0, 0,12, 0,52, 12,64) },
-        'p' => new() { P(0,-24, 0,64), P(0,54, 10,64, 38,64, 48,54, 48,10, 38,0, 10,0, 0,10) },
-        'q' => new() { P(48,-24, 48,64), P(48,54, 38,64, 12,64, 0,54, 0,10, 12,0, 38,0, 48,10) },
-        'r' => new() { P(0,0, 0,64), P(0,46, 14,64, 36,64, 44,56) },
-        's' => new() { P(46,56, 38,64, 10,64, 0,56, 0,40, 10,32, 38,32, 48,24, 48,8, 38,0, 10,0, 0,8) },
-        't' => new() { P(18,86, 18,8, 26,0, 38,0), P(4,64, 34,64) },
-        'u' => new() { P(0,64, 0,10, 10,0, 36,0, 48,12, 48,64) },
-        'v' => new() { P(0,64, 24,0, 48,64) },
-        'w' => new() { P(0,64, 12,0, 24,42, 36,0, 48,64) },
-        'x' => new() { P(0,64, 46,0), P(46,64, 0,0) },
-        'y' => new() { P(0,64, 24,0, 48,64, 16,-18, 6,-24) },
-        'z' => new() { P(0,64, 46,64, 0,0, 46,0) },
         '0' => new() { P(12,92, 42,92, 54,80, 54,12, 42,0, 12,0, 0,12, 0,80, 12,92), P(6,6, 48,86) },
         '1' => new() { P(12,74, 28,92, 28,0) },
         '2' => new() { P(0,80, 12,92, 42,92, 54,80, 54,54, 0,12, 0,0, 56,0) },
@@ -272,17 +268,12 @@ public sealed class ShxFontTool
         '7' => new() { P(0,92, 54,92, 18,0) },
         '8' => new() { P(12,46, 0,56, 0,80, 12,92, 42,92, 54,80, 54,56, 42,46, 12,46, 0,36, 0,12, 12,0, 42,0, 54,12, 54,36, 42,46) },
         '9' => new() { P(54,44, 12,44, 0,54, 0,80, 12,92, 42,92, 54,80, 54,12, 42,0, 10,0, 0,8) },
-        '-' => new() { P(8,46, 46,46) },
-        '_' => new() { P(2,-4, 52,-4) },
-        '+' => new() { P(8,46, 46,46), P(27,27, 27,65) },
-        '=' => new() { P(8,32, 46,32), P(8,58, 46,58) },
-        '/' => new() { P(4,0, 50,92) },
-        '(' => new() { P(34,96, 16,76, 16,16, 34,-4) },
-        ')' => new() { P(16,96, 34,76, 34,16, 16,-4) },
-        '.' => new() { P(14,0, 22,0, 22,8, 14,8, 14,0) },
-        ',' => new() { P(18,6, 24,6, 24,0, 14,-14) },
+        '-' => new() { P(8,46, 46,46) }, '_' => new() { P(2,-4, 52,-4) }, '+' => new() { P(8,46, 46,46), P(27,27, 27,65) },
+        '=' => new() { P(8,32, 46,32), P(8,58, 46,58) }, '/' => new() { P(4,0, 50,92) }, '(' => new() { P(34,96, 16,76, 16,16, 34,-4) },
+        ')' => new() { P(16,96, 34,76, 34,16, 16,-4) }, '.' => new() { P(14,0, 22,0, 22,8, 14,8, 14,0) }, ',' => new() { P(18,6, 24,6, 24,0, 14,-14) },
         ':' => new() { P(16,12, 24,12, 24,20, 16,20, 16,12), P(16,56, 24,56, 24,64, 16,64, 16,56) },
         '%' => new() { P(6,0, 48,92), P(6,72, 16,72, 16,84, 6,84, 6,72), P(38,8, 48,8, 48,20, 38,20, 38,8) },
+        '㎡' => new() { P(0,0, 0,60), P(0,48, 8,60, 18,60, 24,48, 24,0), P(24,48, 32,60, 42,60, 48,48, 48,0), P(56,82, 62,92, 74,92, 80,82, 80,70, 56,50, 56,44, 82,44) },
         _ => new()
     };
 }

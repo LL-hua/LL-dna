@@ -24,7 +24,6 @@ public class RoadSectionPaneControl : UserControl, IRoadSectionPane
 
     private ComboBox _cmbProject = null!;
     private NumericUpDown _numScale = null!, _numTitleMm = null!, _numDetailMm = null!, _numWidthFactor = null!;
-    private ComboBox _cmbShxFont = null!, _cmbBigFont = null!;
     private Label _lblModelPreview = null!, _lblStationInfo = null!;
 
     private RadioButton _rbStyleBand = null!, _rbStyleInPlace = null!;
@@ -113,7 +112,6 @@ public class RoadSectionPaneControl : UserControl, IRoadSectionPane
             MakeOutBtn("CAD绘图", Color.FromArgb(0, 120, 215), "CAD"),
             MakeOutBtn("DXF", Color.FromArgb(16, 124, 65), "DXF"),
             MakeOutBtn("PDF", Color.FromArgb(180, 50, 45), "PDF"),
-            MakeOutBtn("网页图册", Color.FromArgb(14, 116, 144), "HTML"),
             MakeOutBtn("打印", Color.FromArgb(75, 85, 99), "PRINT")
         });
 
@@ -136,18 +134,16 @@ public class RoadSectionPaneControl : UserControl, IRoadSectionPane
         _lblStationInfo = new Label { ForeColor = Color.DarkBlue, AutoSize = true, Margin = new Padding(0, 2, 0, 2) };
         g1.Controls.Add(_lblStationInfo);
 
-        var g2 = AddGrp("2. 比例、字高与 AutoCAD .shx 字体");
+        var g2 = AddGrp("2. 比例、字高与字宽比");
         var r2a = MakeRow();
         r2a.Controls.Add(MakeLbl("比例 1:")); _numScale = new NumericUpDown { Width = 68, Minimum = 10, Maximum = 5000, Increment = 50 }; r2a.Controls.Add(_numScale);
         r2a.Controls.Add(MakeLbl("标题mm:")); _numTitleMm = new NumericUpDown { Width = 54, DecimalPlaces = 1, Minimum = 1.0M, Maximum = 25.0M, Increment = 0.5M }; r2a.Controls.Add(_numTitleMm);
         r2a.Controls.Add(MakeLbl("标注mm:")); _numDetailMm = new NumericUpDown { Width = 54, DecimalPlaces = 1, Minimum = 1.0M, Maximum = 20.0M, Increment = 0.5M }; r2a.Controls.Add(_numDetailMm);
         g2.Controls.Add(r2a);
         var r2b = MakeRow();
-        r2b.Controls.Add(MakeLbl("西文:")); _cmbShxFont = new ComboBox { Width = 92 }; _cmbShxFont.Items.AddRange(new object[] { "romans.shx", "txt.shx", "simplex.shx" }); r2b.Controls.Add(_cmbShxFont);
-        r2b.Controls.Add(MakeLbl("大字体:")); _cmbBigFont = new ComboBox { Width = 92 }; _cmbBigFont.Items.AddRange(new object[] { "gbcbig.shx", "hztxt.shx" }); r2b.Controls.Add(_cmbBigFont);
-        r2b.Controls.Add(MakeLbl("宽比:")); _numWidthFactor = new NumericUpDown { Width = 54, DecimalPlaces = 2, Minimum = 0.40M, Maximum = 1.50M, Increment = 0.05M }; r2b.Controls.Add(_numWidthFactor);
+        r2b.Controls.Add(MakeLbl("字宽比:")); _numWidthFactor = new NumericUpDown { Width = 64, DecimalPlaces = 2, Minimum = 0.40M, Maximum = 1.50M, Increment = 0.05M }; r2b.Controls.Add(_numWidthFactor);
+        _lblModelPreview = new Label { ForeColor = Color.DarkGreen, AutoSize = true, Margin = new Padding(8, 4, 0, 2) }; r2b.Controls.Add(_lblModelPreview);
         g2.Controls.Add(r2b);
-        _lblModelPreview = new Label { ForeColor = Color.DarkGreen, AutoSize = true }; g2.Controls.Add(_lblModelPreview);
 
         var g3 = AddGrp("3. 标注模式、采样与前缀");
         var r3a = MakeRow();
@@ -204,7 +200,6 @@ Controls.Add(botBar);
         _numScale.Value = (decimal)Math.Clamp(Config.ScaleDenominator, 10, 5000);
         _numTitleMm.Value = (decimal)Math.Clamp(Config.TitlePaperHeightMm, 1.0, 25.0);
         _numDetailMm.Value = (decimal)Math.Clamp(Config.DetailPaperHeightMm, 1.0, 20.0);
-        _cmbShxFont.Text = Config.ShxFontName; _cmbBigFont.Text = Config.BigFontName;
         _numWidthFactor.Value = (decimal)Math.Clamp(Config.TextWidthFactor, 0.4, 1.5);
         _rbStyleBand.Checked = Config.StyleMode == AnnotationStyleMode.DataBandBottom;
         _rbStyleInPlace.Checked = Config.StyleMode == AnnotationStyleMode.InPlaceSmart;
@@ -230,8 +225,8 @@ Controls.Add(botBar);
         Config.ScaleDenominator = (double)_numScale.Value;
         Config.TitlePaperHeightMm = (double)_numTitleMm.Value;
         Config.DetailPaperHeightMm = (double)_numDetailMm.Value;
-        Config.ShxFontName = string.IsNullOrWhiteSpace(_cmbShxFont.Text) ? "romans.shx" : _cmbShxFont.Text.Trim();
-        Config.BigFontName = _cmbBigFont.Text.Trim();
+        Config.ShxFontName = "romans.shx";
+        Config.BigFontName = "gbcbig.shx";
         Config.TextWidthFactor = (double)_numWidthFactor.Value;
         Config.StyleMode = _rbStyleBand.Checked ? AnnotationStyleMode.DataBandBottom : AnnotationStyleMode.InPlaceSmart;
         Config.GroundSampleMode = (GroundBandSampleMode)Math.Max(0, _cmbGroundMode.SelectedIndex);

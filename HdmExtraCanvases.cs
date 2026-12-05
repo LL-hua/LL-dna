@@ -158,7 +158,7 @@ public class AcadComCanvas : IHdmCanvas
     private readonly List<object> _cmds = new();
     public bool IsCadSyntax => true;
 
-    public AcadComCanvas(dynamic acad, HdmPlotConfig cfg) { _cfg = cfg ?? new HdmPlotConfig(); _cmds.Add(new { cmd = "style", name = "HDM_STYLE", shx = _cfg.ShxFontName, bigFont = _cfg.BigFontName, widthFactor = _cfg.TextWidthFactor }); }
+    public AcadComCanvas(dynamic acad, HdmPlotConfig cfg) { _cfg = cfg ?? new HdmPlotConfig(); _cmds.Add(new { cmd = "style", name = "HDM_STYLE", shx = "romans.shx", bigFont = "gbcbig.shx", widthFactor = _cfg.TextWidthFactor }); }
 
     public void BeginDocument(int totalPages, double frameW, double frameH, double frameGap, bool useFrame) { }
     public void BeginPage(int pageIndex) { }
