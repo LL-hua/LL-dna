@@ -18,13 +18,13 @@ public class DxfWriter
     }
 
     // align: 0=左下, 1=底居中, 2=右下, 4=正中心(水平+垂直居中)
-    public void AddText(string text, double x, double y, double h, string layer = "0", double rotDeg = 0, int align = 0)
+    public void AddText(string text, double x, double y, double h, string layer = "0", double rotDeg = 0, int align = 0, double widthFactor = 0.65)
     {
         int hAlign = align == 1 || align == 4 ? 1 : (align == 2 ? 2 : 0);
         int vAlign = align == 4 ? 2 : 0;
         _entities.AppendLine("0\nTEXT\n8\n" + layer);
         _entities.AppendLine($"10\n{x:0.###}\n20\n{y:0.###}\n30\n0.0");
-        _entities.AppendLine($"40\n{h:0.###}\n1\n{text}");
+        _entities.AppendLine($"40\n{h:0.###}\n41\n{widthFactor:0.###}\n1\n{text}");
         if (Math.Abs(rotDeg) > 1e-6) _entities.AppendLine($"50\n{rotDeg:0.###}");
         if (hAlign != 0 || vAlign != 0)
         {

@@ -25,7 +25,7 @@ public static class HdmSheetRenderer
         double titleH = cfg.ModelTitleTextHeight, detailH = cfg.ModelDetailTextHeight;
         double pad2mm = 2.0 * (cfg.ScaleDenominator / 1000.0);
         // 竖排高程字符串（如 "1235.448" 共8位）实际渲染纵向长度约为 8 * detailH * 0.46，上下各加固定 2.0mm 边距
-        double vertElevH = 8.0 * (detailH * 0.9) * 0.48;
+        double vertElevH = 8.0 * (detailH * 0.9) * 0.60;
         double bandRowH = vertElevH + pad2mm * 2.0;
 
         double maxHeaderW = (detailH * 0.9) * 1.2 + pad2mm * 2.0;
