@@ -153,45 +153,74 @@ public class PrintCanvas : IHdmCanvas
 
 public class AcadComCanvas : IHdmCanvas
 {
-    private readonly double _widthFactor;
+    private readonly HdmPlotConfig _cfg;
+    private readonly Action<string>? _log;
     private readonly List<object> _cmds = new();
     public bool IsCadSyntax => true;
 
-    public AcadComCanvas(HdmPlotConfig? cfg = null) => _widthFactor = cfg?.FontWidthFactor ?? 0.72;
+    public AcadComCanvas(HdmPlotConfig cfg, Action<string>? log = null) { _cfg = cfg; _log = log; }
 
-    public void EnsureLayer(string name, int color = 7) => _cmds.Add(new { cmd = "layer", name, color });
-
-    public void AddLine(double x1, double y1, double x2, double y2, string layer) =>
-        _cmds.Add(new { cmd = "line", layer, x1, y1, x2, y2 });
-
+    public void BeginDocument(int totalPages, double frameW, double frameH, double frameGap, bool useFrame) { }
+    public void BeginPage(int pageIndex) { }
+    public void EnsureLayer(string name, int aciColor = 7) => _cmds.Add(new { cmd = "layer", name, color = aciColor });
+    public void AddLine(double x1, double y1, double x2, double y2, string layer) => _cmds.Add(new { cmd = "line", layer, x1, y1, x2, y2 });
     public void AddPolyline(double[][] pts, string layer, bool closed = false)
     {
         if (pts != null && pts.Length >= 2)
             _cmds.Add(new { cmd = "pline", layer, closed, points = pts });
     }
+    public void AddText(string text, double x, double y, double height, string layer, double rotDeg = 0.0, int align = 0) =>
+        _cmds.Add(new { cmd = "text", layer, x, y, text, height, rot = rotDeg, align, widthFactor = 0.72 });
 
-    public void AddText(string text, double x, double y, double h, string layer, double rotDeg = 0, int align = 0) =>
-        _cmds.Add(new { cmd = "text", layer, x, y, text, height = h, rot = rotDeg, align, widthFactor = _widthFactor });
+    public void AddTable(double tlX, double tlY, string title, List<string[]> rows, double[] colW, double rowH, double textH, string layer)
+    {
+        if (rows == null || rows.Count == 0) return;
+        double totW = colW.Sum(), titleH = rowH * 1.4, totH = titleH + rows.Count * rowH;
+        AddLine(tlX, tlY, tlX + totW, tlY, layer);
+        AddLine(tlX, tlY - titleH, tlX + totW, tlY - titleH, layer);
+        AddLine(tlX, tlY, tlX, tlY - totH, layer);
+        AddLine(tlX + totW, tlY, tlX + totW, tlY - totH, layer);
+        AddText(title, tlX + totW * 0.5, tlY - titleH * 0.5, textH * 1.3, layer, 0, 4);
+        double cx = tlX;
+        for (int c = 0; c < colW.Length - 1; c++) { cx += colW[c]; AddLine(cx, tlY - titleH, cx, tlY - totH, layer); }
+        for (int r = 0; r < rows.Count; r++)
+        {
+            double topY = tlY - titleH - r * rowH, botY = topY - rowH;
+            AddLine(tlX, botY, tlX + totW, botY, layer);
+            double cellX = tlX;
+            for (int c = 0; c < colW.Length; c++)
+            {
+                AddText(c < rows[r].Length ? rows[r][c] : "", cellX + colW[c] * 0.5, (topY + botY) * 0.5, textH, layer, 0, 4);
+                cellX += colW[c];
+            }
+        }
+    }
+
+    public (double w, double h) MeasureText(string text, double height, double rotDeg) =>
+        Math.Abs(rotDeg) > 45 ? (height, text.Length * height * 0.65) : (text.Length * height * 0.65, height);
 
     public void SaveOrFinish(string? outputPath)
     {
-        if (AcadBridgeClient.DrawBatch(_cmds) >= 0)
-        {
-            try { dynamic acad = autocadexcel.myutiles.GetObject("AutoCAD.Application"); acad?.ZoomExtents(); } catch { }
-            return;
-        }
         int drawn = AcadBridgeClient.DrawBatch(_cmds);
         if (drawn >= 0)
         {
-            try
-            {
-                dynamic acad = autocadexcel.myutiles.GetObject("AutoCAD.Application");
-                acad?.ZoomExtents();
-            }
-            catch { }
+            _log?.Invoke($"✅ 已通过 .NET 事务桥梁极速写入 {drawn} 个图元至 AutoCAD！");
+            try { dynamic acad = autocadexcel.myutiles.GetObject("AutoCAD.Application"); acad?.ZoomExtents(); } catch { }
             return;
         }
-        // 若当前 CAD 无法加载 .NET 桥接器，自动无缝回退原生 COM 模式
-        MyRibbon.DrawCommandsToActiveAutoCAD(_cmds);
+        _log?.Invoke("⚠️ 未检测到 .NET 事务桥梁，正在回退原生 COM 模式绘图...");
+        try
+        {
+            dynamic acad = autocadexcel.myutiles.GetObject("AutoCAD.Application");
+            dynamic ms = acad.ActiveDocument.ModelSpace;
+            foreach (dynamic c in _cmds)
+            {
+                string cmd = c.cmd;
+                if (cmd == "line") ms.AddLine(new double[] { c.x1, c.y1, 0 }, new double[] { c.x2, c.y2, 0 }).Layer = c.layer;
+                else if (cmd == "text") ms.AddText((string)c.text, new double[] { c.x, c.y, 0 }, (double)c.height).Layer = c.layer;
+            }
+            acad?.ZoomExtents();
+        }
+        catch { }
     }
 }
