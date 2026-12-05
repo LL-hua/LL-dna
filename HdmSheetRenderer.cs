@@ -28,12 +28,7 @@ public static class HdmSheetRenderer
         double vertElevH = 8.0 * (detailH * 0.9) * 0.48;
         double bandRowH = vertElevH + pad2mm * 2.0;
 
-        string[] headers = { cfg.BandDesignHeader, cfg.BandWidthHeader, cfg.BandGroundHeader, cfg.BandOffsetHeader };
-        double maxHeaderW = 0.0;
-        foreach (var hd in headers)
-            if (!string.IsNullOrWhiteSpace(hd))
-                maxHeaderW = Math.Max(maxHeaderW, hd.Length * (detailH * 0.9) * 0.85 + pad2mm * 2.0);
-        if (maxHeaderW <= 0.0) maxHeaderW = detailH * 3.6 + pad2mm * 2.0;
+        double maxHeaderW = (detailH * 0.9) * 1.2 + pad2mm * 2.0;
 
         int bandRows = cfg.StyleMode == AnnotationStyleMode.DataBandBottom
             ? (cfg.ShowBandDesign ? 1 : 0) + (cfg.ShowBandDesignWidth ? 1 : 0) + (cfg.ShowBandGround ? 1 : 0) + (cfg.ShowBandOffset ? 1 : 0) : 0;
@@ -192,10 +187,10 @@ public static class HdmSheetRenderer
                 canvas.AddLine(splitGlobalX, bandTopY, splitGlobalX, bandBotY, L_BAND);
                 canvas.AddLine(rightBoxX, bandTopY, rightBoxX, bandBotY, L_BAND);
                 int rowCursor = 0; double headCx = (leftBoxX + splitGlobalX) * 0.5;
-                if (cfg.ShowBandDesign) { canvas.AddText(cfg.BandDesignHeader, headCx, bandTopY - (rowCursor + 0.5) * bandRowH, detailH * 0.9, L_BAND, 0, 4); foreach (double fx in designXs) { double de = LL.FromXgetY(roadTop, fx); if (!double.IsNaN(de)) canvas.AddText($"{de:F3}", MapX(fx), bandTopY - (rowCursor + 0.5) * bandRowH, detailH * 0.9, L_BAND, rotDeg, 4); } rowCursor++; }
-                if (cfg.ShowBandDesignWidth) { canvas.AddText(cfg.BandWidthHeader, headCx, bandTopY - (rowCursor + 0.5) * bandRowH, detailH * 0.9, L_BAND, 0, 4); foreach (double fx in designXs) canvas.AddText($"{fx:F2}", MapX(fx), bandTopY - (rowCursor + 0.5) * bandRowH, detailH * 0.9, L_BAND, rotDeg, 4); rowCursor++; }
-                if (cfg.ShowBandGround) { canvas.AddText(cfg.BandGroundHeader, headCx, bandTopY - (rowCursor + 0.5) * bandRowH, detailH * 0.9, L_BAND, 0, 4); foreach (double fx in groundXs) { double ge = LL.FromXgetY(r.Ground, fx); if (!double.IsNaN(ge)) canvas.AddText($"{ge:F3}", MapX(fx), bandTopY - (rowCursor + 0.5) * bandRowH, detailH * 0.9, L_BAND, rotDeg, 4); } rowCursor++; }
-                if (cfg.ShowBandOffset) { canvas.AddText(cfg.BandOffsetHeader, headCx, bandTopY - (rowCursor + 0.5) * bandRowH, detailH * 0.9, L_BAND, 0, 4); foreach (double fx in groundXs) canvas.AddText($"{fx:F2}", MapX(fx), bandTopY - (rowCursor + 0.5) * bandRowH, detailH * 0.9, L_BAND, rotDeg, 4); }
+                if (cfg.ShowBandDesign) { canvas.AddText(cfg.BandDesignHeader, headCx, bandTopY - (rowCursor + 0.5) * bandRowH, detailH * 0.9, L_BAND, 90.0, 4); foreach (double fx in designXs) { double de = LL.FromXgetY(roadTop, fx); if (!double.IsNaN(de)) canvas.AddText($"{de:F3}", MapX(fx), bandTopY - (rowCursor + 0.5) * bandRowH, detailH * 0.9, L_BAND, rotDeg, 4); } rowCursor++; }
+                if (cfg.ShowBandDesignWidth) { canvas.AddText(cfg.BandWidthHeader, headCx, bandTopY - (rowCursor + 0.5) * bandRowH, detailH * 0.9, L_BAND, 90.0, 4); foreach (double fx in designXs) canvas.AddText($"{fx:F2}", MapX(fx), bandTopY - (rowCursor + 0.5) * bandRowH, detailH * 0.9, L_BAND, rotDeg, 4); rowCursor++; }
+                if (cfg.ShowBandGround) { canvas.AddText(cfg.BandGroundHeader, headCx, bandTopY - (rowCursor + 0.5) * bandRowH, detailH * 0.9, L_BAND, 90.0, 4); foreach (double fx in groundXs) { double ge = LL.FromXgetY(r.Ground, fx); if (!double.IsNaN(ge)) canvas.AddText($"{ge:F3}", MapX(fx), bandTopY - (rowCursor + 0.5) * bandRowH, detailH * 0.9, L_BAND, rotDeg, 4); } rowCursor++; }
+                if (cfg.ShowBandOffset) { canvas.AddText(cfg.BandOffsetHeader, headCx, bandTopY - (rowCursor + 0.5) * bandRowH, detailH * 0.9, L_BAND, 90.0, 4); foreach (double fx in groundXs) canvas.AddText($"{fx:F2}", MapX(fx), bandTopY - (rowCursor + 0.5) * bandRowH, detailH * 0.9, L_BAND, rotDeg, 4); }
             }
             else
             {
@@ -205,8 +200,8 @@ public static class HdmSheetRenderer
 
             if (cfg.ShowStationAndArea)
             {
-                string FmtP(string p) => string.IsNullOrEmpty(p) ? "" : (p.EndsWith("=") || p.EndsWith(":") || p.EndsWith("：") ? p : p + ":"); string titleStr = $"{kStr}  {FmtP(cfg.FillPrefix)}{r.FillArea:F3}{unitStr}  {FmtP(cfg.CutPrefix)}{r.CutArea:F3}{unitStr}  {FmtP(cfg.ClearPrefix)}{r.ClearArea:F3}{unitStr}";
-                canvas.AddText(titleStr, MapX(0), bandBotY - pad2mm - titleH * 0.65, titleH, L_T_AREA, 0, 1);
+                string FmtP(string p) => string.IsNullOrEmpty(p) ? "" : (p.EndsWith("=") || p.EndsWith(":") || p.EndsWith("：") ? p : p + ":"); string titleStr = $"{kStr} {FmtP(cfg.FillPrefix)}{r.FillArea:F3}{unitStr} {FmtP(cfg.CutPrefix)}{r.CutArea:F3}{unitStr} {FmtP(cfg.ClearPrefix)}{r.ClearArea:F3}{unitStr}";
+                canvas.AddText(titleStr, MapX(0), bandBotY - pad2mm - titleH * 0.75, titleH * 0.88, L_T_AREA, 0, 1);
             }
             done++; onProgress?.Invoke(done, slots.Count);
         }
