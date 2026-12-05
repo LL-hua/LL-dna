@@ -113,6 +113,30 @@ public sealed class BridgeExtension : IExtensionApplication
             var bt = (BlockTable)tr.GetObject(doc.Database.BlockTableId, OpenMode.ForRead);
             var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
             var lt = (LayerTable)tr.GetObject(doc.Database.LayerTableId, OpenMode.ForRead);
+            var tst = (TextStyleTable)tr.GetObject(doc.Database.TextStyleTableId, OpenMode.ForRead);
+            ObjectId EnsureTextStyle(string styleName, string shx, string bigFont, double xScale)
+            {
+                string sn = string.IsNullOrWhiteSpace(styleName) ? "HDM_STYLE" : styleName;
+                TextStyleTableRecord tsr;
+                ObjectId id;
+                if (tst.Has(sn))
+                {
+                    id = tst[sn];
+                    tsr = (TextStyleTableRecord)tr.GetObject(id, OpenMode.ForWrite);
+                }
+                else
+                {
+                    if (!tst.IsWriteEnabled) tst.UpgradeOpen();
+                    tsr = new TextStyleTableRecord { Name = sn };
+                    id = tst.Add(tsr);
+                    tr.AddNewlyCreatedDBObject(tsr, true);
+                }
+                if (!string.IsNullOrWhiteSpace(shx)) tsr.FileName = shx;
+                tsr.BigFontFileName = bigFont ?? "";
+                if (xScale > 0.05) tsr.XScale = xScale;
+                return id;
+            }
+            ObjectId activeStyleId = EnsureTextStyle("HDM_STYLE", "romans.shx", "gbcbig.shx", 0.75);
             var cache = new Dictionary<string, ObjectId>(StringComparer.OrdinalIgnoreCase);
 
             ObjectId EnsureLayer(string lName, short col = 7)
@@ -130,7 +154,8 @@ public sealed class BridgeExtension : IExtensionApplication
             {
                 if (raw is not Dictionary<string, System.Object?> item) continue;
                 string cmd = Str(item, "cmd").ToLowerInvariant(), layer = Str(item, "layer", "0");
-                if (cmd == "layer") { EnsureLayer(Str(item, "name", "0"), (short)Dbl(item, "color", 7)); count++; }
+                if (cmd == "style") { activeStyleId = EnsureTextStyle(Str(item, "name", "HDM_STYLE"), Str(item, "shx", "romans.shx"), Str(item, "bigFont", "gbcbig.shx"), Dbl(item, "widthFactor", 0.75)); count++; }
+                else if (cmd == "layer") { EnsureLayer(Str(item, "name", "0"), (short)Dbl(item, "color", 7)); count++; }
                 else if (cmd == "point") { var p = new DBPoint(new Point3d(Dbl(item, "x"), Dbl(item, "y"), Dbl(item, "z"))) { LayerId = EnsureLayer(layer) }; ms.AppendEntity(p); tr.AddNewlyCreatedDBObject(p, true); count++; }
                 else if (cmd == "line") { var l = new Line(new Point3d(Dbl(item, "x1"), Dbl(item, "y1"), 0), new Point3d(Dbl(item, "x2"), Dbl(item, "y2"), 0)) { LayerId = EnsureLayer(layer) }; ms.AppendEntity(l); tr.AddNewlyCreatedDBObject(l, true); count++; }
                 else if (cmd == "pline" && item.TryGetValue("points", out var ptsObj) && ptsObj is IEnumerable ptsEnum)
@@ -145,7 +170,7 @@ public sealed class BridgeExtension : IExtensionApplication
                 {
                     double x = Dbl(item, "x"), y = Dbl(item, "y"), h = Dbl(item, "height", 0.35), rot = Dbl(item, "rot", 0) * Math.PI / 180.0, wf = Dbl(item, "widthFactor", 0.72);
                     int al = (int)Dbl(item, "align", 0);
-                    var t = new DBText { TextString = Str(item, "text"), Height = h, Rotation = rot, WidthFactor = wf, Position = new Point3d(x, y, 0), LayerId = EnsureLayer(layer) };
+                    var t = new DBText { TextString = Str(item, "text"), TextStyleId = activeStyleId, Height = h, Rotation = rot, WidthFactor = wf, Position = new Point3d(x, y, 0), LayerId = EnsureLayer(layer) };
                     if (al != 0) { t.HorizontalMode = (al == 1 || al == 4) ? TextHorizontalMode.TextCenter : (al == 2 ? TextHorizontalMode.TextRight : TextHorizontalMode.TextLeft); t.VerticalMode = al == 4 ? TextVerticalMode.TextVerticalMid : TextVerticalMode.TextBase; t.AlignmentPoint = new Point3d(x, y, 0); }
                     ms.AppendEntity(t); tr.AddNewlyCreatedDBObject(t, true); count++;
                 }
