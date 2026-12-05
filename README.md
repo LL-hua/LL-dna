@@ -22,9 +22,9 @@
 - **左表右图非模态交互**：点击功能区 **「公路横断面」** 唤醒右侧停靠工作台，左侧表格随时点选桩号列或修改高程数据，不锁死界面；未选中桩号时自动兜底加载项目 `桩号` 表的全线桩号。
 - **实时所见即所得预览**：支持滚轮缩放、左键拖拽、双击复位、深浅色背景切换，横坡与边坡坡比沿坡面倾角自动旋转对齐。
 - **六大输出载体一线贯通**：
-  - **AutoCAD 实时绘图**：自动创建规范图层与 `.shx` 字体样式，一键绘出断面及土方计算书；
+  - **AutoCAD 进程内 `.NET` 事务极速绘图**：内置微型 `.NET` 事务桥接器（自动适配 AutoCAD 2013~2025+，无需额外文件），单个数据库事务内毫秒级批量创建图元并支持双向读取 CAD 实体；
   - **极速 DXF 导出**：零 CAD 依赖直出标准 AutoCAD DXF 文件（支持 GBK 中文编码）；
-  - **多页矢量 PDF 图册**：自动分页、清晰线宽与彩色图层，附带土方量计算书；
+  - **多页矢量 PDF 图册（微信/全平台秒开）**：纯手写零依赖矢量 PDF 引擎，按需提取实际用到字符的 TrueType 矢量字形子集嵌入（全线千断面仅 ~2.5MB），自带多级桩号目录书签与固定 2mm 紧凑资料栏，微信内置预览、手机及电脑浏览器 100% 清晰显示中文与精确比例尺；
   - **交互式 HTML5 网页图册**：生成单文件 `.html`，微信/浏览器秒开，支持无极缩放、拖拽平移与黑白底切换；
   - **纸张直接打印** & **屏幕框选智能批量打印**（自动识别图框、支持按行列顺序与横竖向）。
 
@@ -102,16 +102,33 @@ function lengTaiVol(A1, A2, L) {
 ```
 保存后，在任意单元格输入 `=hanChang(6, 30)` 或 `=lengTaiVol(B2, B3, 20)` 即可像 Excel 原生函数一样直接计算！
 
-### 2. JS 自动化脚本内置对象（`LL.*` 与 `LL.js.*`）
-在 **「JS脚本台」** 中运行自动化脚本时，可直接调用全部 `LL` 核心算法库以及以下桌面桥接接口：
+### 2. JS 自动化脚本内置对象（`LL.*`、`LL.js.*` 与 `LL.js.cad.*`）
+在 **「JS脚本台」** 中运行自动化脚本时，可直接调用全部 `LL` 核心算法库、Excel 选区读写、以及内置 `.NET` 事务加速的 **AutoCAD 直写对象 `LL.js.cad`**：
 
 | API 方法 | 说明 |
 | :--- | :--- |
-| `LL.js.getSelection()` | 读取当前 Excel 选中区域的二维数组数据 |
-| `LL.js.setSelection(matrix)` | 将二维数组结果写回当前 Excel 选区 |
-| `LL.js.alert(msg)` | 弹出提示消息框 / Toast 通知 |
-| `LL.js.drawCad(cmds)` | 批量向 AutoCAD 发送绘图指令（支持点、多段线、圆、文字及图层） |
-| `LL.js.computeHdm(proj, k)` | 计算指定项目与桩号的完整横断面几何与填挖方工程量 |
+| `LL.js.cad.EnsureLayer(name, color)` | 在 AutoCAD 中创建或切换图层（支持标准 ACI 颜色号） |
+| `LL.js.cad.AddLine(x1, y1, x2, y2, layer)` | 直接向 AutoCAD 绘制直线（自动进入事务批处理队列，脚本结束毫秒级统一提交） |
+| `LL.js.cad.AddPolyline(pts, layer, closed)` | 直接向 AutoCAD 绘制多段线（`pts` 为 `[[x1,y1],[x2,y2],...]`） |
+| `LL.js.cad.AddText(txt, x, y, h, layer, rot, align)` | 直接向 AutoCAD 写入文字（`align`: `0`左下、`1`底居中、`2`右下、`4`正中心） |
+| `LL.js.getCadSelection()` | 通过 `.NET` 事务桥读取 AutoCAD 当前选中的直线、多段线顶点、圆、点与文字 |
+| `LL.js.pickCadPoint(prompt)` | 在 AutoCAD 屏幕交互点选坐标点并返回 `{x, y, z}` |
+| `LL.js.excel.getSelection()` / `setCell(r, c, val)` | 读取当前 Excel 选区二维数组 / 向选区偏移单元格写入计算结果 |
+| `LL.js.hdm.projects()` / `compute(proj, k)` | 获取可用项目列表 / 计算指定桩号完整横断面几何与填挖清表面积 |
+| `LL.js.exportDxf(path, fn)` / `exportSvg(path, fn)` | 将自定义绘图函数导出为标准 DXF 或 SVG 文件 |
+
+#### 💡 实战示例：从 Excel 选区坐标直接绘入 AutoCAD
+```javascript
+// 1. 像写 VBA 一样直接顺序调用 LL.js.cad，底层自动单事务毫秒提交
+LL.js.cad.EnsureLayer("涵洞边线", 1);  // 1=红色
+LL.js.cad.EnsureLayer("文字标注", 2);  // 2=黄色
+
+LL.js.cad.AddPolyline([[0, 0], [15, 0], [15, 4], [0, 4]], "涵洞边线", true);
+LL.js.cad.AddLine(7.5, -1, 7.5, 5, "涵洞边线");
+LL.js.cad.AddText("K85+600 盖板涵标准断面", 7.5, 4.8, 0.8, "文字标注", 0, 1);
+
+LL.js.log("✅ 已通过 .NET 事务桥秒绘入 AutoCAD！");
+```
 
 ---
 
@@ -120,6 +137,6 @@ function lengTaiVol(A1, A2, L) {
 环境要求：`.NET 8.0 SDK (Windows)`
 
 ```bash
-dotnet clean LLexcel.csproj -c Release && dotnet build LLexcel.csproj -c Release
+dotnet build LLAcadBridge/LLAcadBridge.csproj -c Release && dotnet clean LLexcel.csproj -c Release && dotnet build LLexcel.csproj -c Release
 ```
 编译产物自动打包输出至：`bin/Release/net8.0-windows/publish/LL64-packed.xll` 与 `LL-packed.xll`。
