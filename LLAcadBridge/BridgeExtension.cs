@@ -1,11 +1,17 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
+using System.Linq;
 using System.Text;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+#if NET48
+using System.Web.Script.Serialization;
+#else
+using System.Text.Json;
+#endif
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.Colors;
 using Autodesk.AutoCAD.DatabaseServices;
@@ -20,14 +26,36 @@ namespace LLAcadBridge;
 public sealed class BridgeExtension : IExtensionApplication
 {
     private CancellationTokenSource? _cts;
+    public void Initialize() { _cts = new CancellationTokenSource(); Task.Run(() => PipeServerLoop(_cts.Token)); }
+    public void Terminate() => _cts?.Cancel();
 
-    public void Initialize()
+    private static string ToJson(System.Object obj) =>
+#if NET48
+        new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(obj);
+#else
+        JsonSerializer.Serialize(obj);
+#endif
+
+    private static Dictionary<string, System.Object?> ParseDict(string json)
     {
-        _cts = new CancellationTokenSource();
-        Task.Run(() => PipeServerLoop(_cts.Token));
+#if NET48
+        return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, System.Object?>>(json) ?? new();
+#else
+        using var doc = JsonDocument.Parse(json);
+        return (Dictionary<string, System.Object?>)ConvEl(doc.RootElement)!;
+#endif
     }
 
-    public void Terminate() => _cts?.Cancel();
+#if !NET48
+    private static System.Object? ConvEl(JsonElement el) => el.ValueKind switch
+    {
+        JsonValueKind.Object => el.EnumerateObject().ToDictionary(p => p.Name, p => ConvEl(p.Value)),
+        JsonValueKind.Array => el.EnumerateArray().Select(ConvEl).ToList(),
+        JsonValueKind.String => el.GetString(),
+        JsonValueKind.Number => el.TryGetInt64(out long l) ? l : el.GetDouble(),
+        JsonValueKind.True => true, JsonValueKind.False => false, _ => null
+    };
+#endif
 
     private static async Task PipeServerLoop(CancellationToken token)
     {
@@ -39,187 +67,114 @@ public sealed class BridgeExtension : IExtensionApplication
                 await server.WaitForConnectionAsync(token);
                 using var reader = new StreamReader(server, Encoding.UTF8, false, 65536, true);
                 using var writer = new StreamWriter(server, new UTF8Encoding(false), 65536, true) { AutoFlush = true };
-
                 string? line = await reader.ReadLineAsync();
                 if (string.IsNullOrWhiteSpace(line)) continue;
-
                 var tcs = new TaskCompletionSource<string>();
                 Application.Idle += OnIdle;
-                void OnIdle(object? s, EventArgs e)
+                void OnIdle(System.Object? s, EventArgs e)
                 {
                     Application.Idle -= OnIdle;
                     try { tcs.SetResult(ExecuteOnMainThread(line)); }
-                    catch (System.Exception ex) { tcs.SetResult(JsonSerializer.Serialize(new { ok = false, err = ex.Message })); }
+                    catch (System.Exception ex) { tcs.SetResult(ToJson(new Dictionary<string, System.Object?> { ["ok"] = false, ["err"] = ex.Message })); }
                 }
-
-                string resp = await tcs.Task;
-                await writer.WriteLineAsync(resp);
+                await writer.WriteLineAsync(await tcs.Task);
             }
             catch (OperationCanceledException) { break; }
             catch { await Task.Delay(50, token); }
         }
     }
 
+    private static double Dbl(Dictionary<string, System.Object?> d, string k, double def = 0) => d.TryGetValue(k, out var v) && v != null ? Convert.ToDouble(v) : def;
+    private static string Str(Dictionary<string, System.Object?> d, string k, string def = "") => d.TryGetValue(k, out var v) && v != null ? Convert.ToString(v) ?? def : def;
     private static string ExecuteOnMainThread(string jsonReq)
     {
-        using var doc = JsonDocument.Parse(jsonReq);
-        var root = doc.RootElement;
-        string action = root.GetProperty("action").GetString() ?? "draw";
+        var root = ParseDict(jsonReq);
+        string action = Str(root, "action", "draw");
+        if (action == "ping") return ToJson(new Dictionary<string, System.Object?> { ["ok"] = true, ["ver"] = Application.Version.ToString() });
 
-        if (action == "ping")
-            return JsonSerializer.Serialize(new { ok = true, ver = Application.Version.ToString() });
+        var doc = Application.DocumentManager.MdiActiveDocument;
+        if (doc == null) return ToJson(new Dictionary<string, System.Object?> { ["ok"] = false, ["err"] = "No active doc" });
 
-        var activeDoc = Application.DocumentManager.MdiActiveDocument;
-        if (activeDoc == null)
-            return JsonSerializer.Serialize(new { ok = false, err = "No active AutoCAD document" });
-
-        if (action == "getSelection")
-            return HandleGetSelection(activeDoc);
-
+        if (action == "getSelection") return HandleGetSelection(doc);
         if (action == "pickPoint")
         {
-            string prompt = root.TryGetProperty("prompt", out var pEl) ? (pEl.GetString() ?? "\n请指定点: ") : "\n请指定点: ";
-            var res = activeDoc.Editor.GetPoint(prompt);
-            if (res.Status != PromptStatus.OK)
-                return JsonSerializer.Serialize(new { ok = false, cancelled = true });
-            return JsonSerializer.Serialize(new { ok = true, x = res.Value.X, y = res.Value.Y, z = res.Value.Z });
+            var res = doc.Editor.GetPoint(Str(root, "prompt", "\n请指定点: "));
+            if (res.Status != PromptStatus.OK) return ToJson(new Dictionary<string, System.Object?> { ["ok"] = false });
+            return ToJson(new Dictionary<string, System.Object?> { ["ok"] = true, ["x"] = res.Value.X, ["y"] = res.Value.Y, ["z"] = res.Value.Z });
         }
 
-        // action == "draw": 单个数据库事务内极速批量创建图元（5000图元 < 30ms）
-        var cmds = root.GetProperty("cmds");
-        int count = 0;
-        using (activeDoc.LockDocument())
-        using (var tr = activeDoc.Database.TransactionManager.StartTransaction())
-        {
-            var bt = (BlockTable)tr.GetObject(activeDoc.Database.BlockTableId, OpenMode.ForRead);
-            var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
-            var lt = (LayerTable)tr.GetObject(activeDoc.Database.LayerTableId, OpenMode.ForRead);
-            var layerCache = new Dictionary<string, ObjectId>(StringComparer.OrdinalIgnoreCase);
+        if (!root.TryGetValue("cmds", out var cmdsObj) || cmdsObj is not IEnumerable cmdsList)
+            return ToJson(new Dictionary<string, System.Object?> { ["ok"] = true, ["count"] = 0 });
 
-            ObjectId EnsureLayer(string? layerName, short colorIdx = 7)
+        int count = 0;
+        using (doc.LockDocument())
+        using (var tr = doc.Database.TransactionManager.StartTransaction())
+        {
+            var bt = (BlockTable)tr.GetObject(doc.Database.BlockTableId, OpenMode.ForRead);
+            var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+            var lt = (LayerTable)tr.GetObject(doc.Database.LayerTableId, OpenMode.ForRead);
+            var cache = new Dictionary<string, ObjectId>(StringComparer.OrdinalIgnoreCase);
+
+            ObjectId EnsureLayer(string lName, short col = 7)
             {
-                string name = string.IsNullOrWhiteSpace(layerName) ? "0" : layerName!;
-                if (layerCache.TryGetValue(name, out var cached)) return cached;
-                if (lt.Has(name))
-                {
-                    var id = lt[name];
-                    layerCache[name] = id;
-                    return id;
-                }
+                string n = string.IsNullOrWhiteSpace(lName) ? "0" : lName;
+                if (cache.TryGetValue(n, out var id)) return id;
+                if (lt.Has(n)) return cache[n] = lt[n];
                 if (!lt.IsWriteEnabled) lt.UpgradeOpen();
-                var ltr = new LayerTableRecord { Name = name, Color = Color.FromColorIndex(ColorMethod.ByAci, colorIdx) };
-                var newId = lt.Add(ltr);
-                tr.AddNewlyCreatedDBObject(ltr, true);
-                layerCache[name] = newId;
-                return newId;
+                var ltr = new LayerTableRecord { Name = n, Color = Color.FromColorIndex(ColorMethod.ByAci, col) };
+                var newId = lt.Add(ltr); tr.AddNewlyCreatedDBObject(ltr, true);
+                return cache[n] = newId;
             }
 
-            foreach (var item in cmds.EnumerateArray())
+            foreach (var raw in cmdsList)
             {
-                string cmd = (item.GetProperty("cmd").GetString() ?? "").ToLowerInvariant();
-                string? layer = item.TryGetProperty("layer", out var lEl) ? lEl.GetString() : null;
-
-                if (cmd == "layer")
+                if (raw is not Dictionary<string, System.Object?> item) continue;
+                string cmd = Str(item, "cmd").ToLowerInvariant(), layer = Str(item, "layer", "0");
+                if (cmd == "layer") { EnsureLayer(Str(item, "name", "0"), (short)Dbl(item, "color", 7)); count++; }
+                else if (cmd == "point") { var p = new DBPoint(new Point3d(Dbl(item, "x"), Dbl(item, "y"), Dbl(item, "z"))) { LayerId = EnsureLayer(layer) }; ms.AppendEntity(p); tr.AddNewlyCreatedDBObject(p, true); count++; }
+                else if (cmd == "line") { var l = new Line(new Point3d(Dbl(item, "x1"), Dbl(item, "y1"), 0), new Point3d(Dbl(item, "x2"), Dbl(item, "y2"), 0)) { LayerId = EnsureLayer(layer) }; ms.AppendEntity(l); tr.AddNewlyCreatedDBObject(l, true); count++; }
+                else if (cmd == "pline" && item.TryGetValue("points", out var ptsObj) && ptsObj is IEnumerable ptsEnum)
                 {
-                    string name = item.TryGetProperty("name", out var nEl) ? (nEl.GetString() ?? "0") : "0";
-                    short col = item.TryGetProperty("color", out var cEl) ? (short)cEl.GetInt32() : (short)7;
-                    EnsureLayer(name, col);
-                    count++;
-                }
-                else if (cmd == "point")
-                {
-                    double x = item.GetProperty("x").GetDouble(), y = item.GetProperty("y").GetDouble();
-                    double z = item.TryGetProperty("z", out var zEl) ? zEl.GetDouble() : 0.0;
-                    var pt = new DBPoint(new Point3d(x, y, z)) { LayerId = EnsureLayer(layer) };
-                    ms.AppendEntity(pt); tr.AddNewlyCreatedDBObject(pt, true); count++;
-                }
-                else if (cmd == "line")
-                {
-                    double x1 = item.GetProperty("x1").GetDouble(), y1 = item.GetProperty("y1").GetDouble();
-                    double x2 = item.GetProperty("x2").GetDouble(), y2 = item.GetProperty("y2").GetDouble();
-                    var ln = new Line(new Point3d(x1, y1, 0), new Point3d(x2, y2, 0)) { LayerId = EnsureLayer(layer) };
-                    ms.AppendEntity(ln); tr.AddNewlyCreatedDBObject(ln, true); count++;
-                }
-                else if (cmd == "pline")
-                {
-                    var ptsArr = item.GetProperty("points");
-                    bool closed = item.TryGetProperty("closed", out var clEl) && clEl.GetBoolean();
-                    var pl = new Polyline { Closed = closed, LayerId = EnsureLayer(layer) };
-                    int idx = 0;
-                    foreach (var p in ptsArr.EnumerateArray())
-                        pl.AddVertexAt(idx++, new Point2d(p[0].GetDouble(), p[1].GetDouble()), 0, 0, 0);
+                    bool cl = item.TryGetValue("closed", out var clObj) && clObj != null && Convert.ToBoolean(clObj);
+                    var pl = new Polyline { Closed = cl, LayerId = EnsureLayer(layer) }; int idx = 0;
+                    foreach (var pr in ptsEnum) if (pr is IList pL && pL.Count >= 2) pl.AddVertexAt(idx++, new Point2d(Convert.ToDouble(pL[0]), Convert.ToDouble(pL[1])), 0, 0, 0);
                     ms.AppendEntity(pl); tr.AddNewlyCreatedDBObject(pl, true); count++;
                 }
-                else if (cmd == "circle")
-                {
-                    double x = item.GetProperty("x").GetDouble(), y = item.GetProperty("y").GetDouble(), r = item.GetProperty("r").GetDouble();
-                    var cir = new Circle(new Point3d(x, y, 0), Vector3d.ZAxis, r) { LayerId = EnsureLayer(layer) };
-                    ms.AppendEntity(cir); tr.AddNewlyCreatedDBObject(cir, true); count++;
-                }
+                else if (cmd == "circle") { var c = new Circle(new Point3d(Dbl(item, "x"), Dbl(item, "y"), 0), Vector3d.ZAxis, Dbl(item, "r")) { LayerId = EnsureLayer(layer) }; ms.AppendEntity(c); tr.AddNewlyCreatedDBObject(c, true); count++; }
                 else if (cmd == "text")
                 {
-                    double x = item.GetProperty("x").GetDouble(), y = item.GetProperty("y").GetDouble();
-                    string txtStr = item.GetProperty("text").GetString() ?? "";
-                    double h = item.TryGetProperty("height", out var hEl) ? hEl.GetDouble() : 0.35;
-                    double rot = item.TryGetProperty("rot", out var rEl) ? rEl.GetDouble() * Math.PI / 180.0 : 0.0;
-                    int align = item.TryGetProperty("align", out var aEl) ? aEl.GetInt32() : 0;
-                    double wf = item.TryGetProperty("widthFactor", out var wfEl) ? wfEl.GetDouble() : 0.72;
-
-                    var dbTxt = new DBText
-                    {
-                        TextString = txtStr,
-                        Height = h,
-                        Rotation = rot,
-                        WidthFactor = wf,
-                        Position = new Point3d(x, y, 0),
-                        LayerId = EnsureLayer(layer)
-                    };
-                    if (align != 0)
-                    {
-                        dbTxt.HorizontalMode = (align == 1 || align == 4) ? TextHorizontalMode.TextCenter : (align == 2 ? TextHorizontalMode.TextRight : TextHorizontalMode.TextLeft);
-                        dbTxt.VerticalMode = align == 4 ? TextVerticalMode.TextVerticalMid : TextVerticalMode.TextBase;
-                        dbTxt.AlignmentPoint = new Point3d(x, y, 0);
-                    }
-                    ms.AppendEntity(dbTxt); tr.AddNewlyCreatedDBObject(dbTxt, true); count++;
+                    double x = Dbl(item, "x"), y = Dbl(item, "y"), h = Dbl(item, "height", 0.35), rot = Dbl(item, "rot", 0) * Math.PI / 180.0, wf = Dbl(item, "widthFactor", 0.72);
+                    int al = (int)Dbl(item, "align", 0);
+                    var t = new DBText { TextString = Str(item, "text"), Height = h, Rotation = rot, WidthFactor = wf, Position = new Point3d(x, y, 0), LayerId = EnsureLayer(layer) };
+                    if (al != 0) { t.HorizontalMode = (al == 1 || al == 4) ? TextHorizontalMode.TextCenter : (al == 2 ? TextHorizontalMode.TextRight : TextHorizontalMode.TextLeft); t.VerticalMode = al == 4 ? TextVerticalMode.TextVerticalMid : TextVerticalMode.TextBase; t.AlignmentPoint = new Point3d(x, y, 0); }
+                    ms.AppendEntity(t); tr.AddNewlyCreatedDBObject(t, true); count++;
                 }
             }
             tr.Commit();
         }
-        return JsonSerializer.Serialize(new { ok = true, count });
+        return ToJson(new Dictionary<string, System.Object?> { ["ok"] = true, ["count"] = count });
     }
 
     private static string HandleGetSelection(Document doc)
     {
-
-var selRes = doc.Editor.SelectImplied();
-if (selRes.Status != PromptStatus.OK)
-selRes = doc.Editor.GetSelection();
-if (selRes.Status != PromptStatus.OK)
-return JsonSerializer.Serialize(new { ok = true, entities = Array.Empty() });
-var list = new List();
-using (var tr = doc.Database.TransactionManager.StartTransaction())
-{
-foreach (SelectedObject so in selRes.Value)
-{
-if (so == null) continue;
-var ent = tr.GetObject(so.ObjectId, OpenMode.ForRead) as Entity;
-if (ent is Line ln)
-list.Add(new { type = "line", layer = ln.Layer, x1 = ln.StartPoint.X, y1 = ln.StartPoint.Y, x2 = ln.EndPoint.X, y2 = ln.EndPoint.Y });
-else if (ent is Polyline pl)
-{
-var pts = new List<double[]>();
-for (int i = 0; i < pl.NumberOfVertices; i++) { var p = pl.GetPoint2dAt(i); pts.Add(new[] { p.X, p.Y }); }
-list.Add(new { type = "pline", layer = pl.Layer, closed = pl.Closed, points = pts });
-}
-else if (ent is Circle cir)
-list.Add(new { type = "circle", layer = cir.Layer, x = cir.Center.X, y = cir.Center.Y, r = cir.Radius });
-else if (ent is DBPoint pt)
-list.Add(new { type = "point", layer = pt.Layer, x = pt.Position.X, y = pt.Position.Y, z = pt.Position.Z });
-else if (ent is DBText txt)
-list.Add(new { type = "text", layer = txt.Layer, x = txt.Position.X, y = txt.Position.Y, text = txt.TextString, height = txt.Height });
-}
-tr.Commit();
-}
-return JsonSerializer.Serialize(new { ok = true, entities = list });
-}
+        var sel = doc.Editor.SelectImplied();
+        if (sel.Status != PromptStatus.OK) sel = doc.Editor.GetSelection();
+        var list = new List<Dictionary<string, System.Object?>>();
+        if (sel.Status != PromptStatus.OK) return ToJson(new Dictionary<string, System.Object?> { ["ok"] = true, ["entities"] = list });
+        using (var tr = doc.Database.TransactionManager.StartTransaction())
+        {
+            foreach (SelectedObject so in sel.Value)
+            {
+                if (so == null) continue;
+                var ent = tr.GetObject(so.ObjectId, OpenMode.ForRead) as Entity;
+                if (ent is Line ln) list.Add(new Dictionary<string, System.Object?> { ["type"] = "line", ["layer"] = ln.Layer, ["x1"] = ln.StartPoint.X, ["y1"] = ln.StartPoint.Y, ["x2"] = ln.EndPoint.X, ["y2"] = ln.EndPoint.Y });
+                else if (ent is Polyline pl) { var pts = new List<double[]>(); for (int i = 0; i < pl.NumberOfVertices; i++) { var p = pl.GetPoint2dAt(i); pts.Add(new[] { p.X, p.Y }); } list.Add(new Dictionary<string, System.Object?> { ["type"] = "pline", ["layer"] = pl.Layer, ["closed"] = pl.Closed, ["points"] = pts }); }
+                else if (ent is Circle cir) list.Add(new Dictionary<string, System.Object?> { ["type"] = "circle", ["layer"] = cir.Layer, ["x"] = cir.Center.X, ["y"] = cir.Center.Y, ["r"] = cir.Radius });
+                else if (ent is DBPoint pt) list.Add(new Dictionary<string, System.Object?> { ["type"] = "point", ["layer"] = pt.Layer, ["x"] = pt.Position.X, ["y"] = pt.Position.Y, ["z"] = pt.Position.Z });
+                else if (ent is DBText txt) list.Add(new Dictionary<string, System.Object?> { ["type"] = "text", ["layer"] = txt.Layer, ["x"] = txt.Position.X, ["y"] = txt.Position.Y, ["text"] = txt.TextString, ["height"] = txt.Height });
+            }
+            tr.Commit();
+        }
+        return ToJson(new Dictionary<string, System.Object?> { ["ok"] = true, ["entities"] = list });
+    }
 }
