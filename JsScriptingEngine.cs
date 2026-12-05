@@ -33,6 +33,7 @@ public static class JsScriptingEngine
   • LL.js.log("文本")
   • LL.js.excel.getSelection() / LL.js.excel.setCell(行, 列, 值)
   • LL.js.hdm.projects() / LL.js.hdm.compute("73公里", 85500)
+  • LL.js.cad.EnsureLayer("图层", 1) / LL.js.cad.AddLine(x1, y1, x2, y2, "图层") / LL.js.cad.AddPolyline(pts, "图层", true) / LL.js.cad.AddText(txt, x, y, h, "图层", 0, 1)
   • LL.js.drawCad("myDraw") / LL.js.exportDxf(路径, "myDraw") / LL.js.exportSvg(路径, "myDraw")
   • LL.hua_Num2K(85525.5) / LL.hua_PolygonArea(pts) / LL.FromXgetY(pts, x)
 =============================================================================
@@ -106,11 +107,13 @@ public static class JsScriptingEngine
         catch (Exception ex) { return "#JS_ERR: " + ex.Message; }
     }
 
-    private static Engine CreateEngine(Action<string>? logger = null, object[,]? selSnapshot = null, Action<int, int, object>? cellWriter = null)
+    private static Engine CreateEngine(Action<string>? logger = null, object[,]? selSnapshot = null, Action<int, int, object>? cellWriter = null, AcadComCanvas? directCad = null)
     {
         var eng = new Engine(opts => opts.TimeoutInterval(TimeSpan.FromSeconds(10)).LimitRecursion(128));
+        directCad ??= new AcadComCanvas(null!, HdmPlotConfig.Load());
         var jsApi = new
         {
+            cad = directCad,
             log = new Action<object>(msg => logger?.Invoke(msg?.ToString() ?? "")),
             hdm = new
             {
@@ -165,8 +168,10 @@ public static class JsScriptingEngine
     public static string ExecuteScript(string code, object[,]? selSnapshot, Action<int, int, object>? cellWriter)
     {
         var logs = new StringBuilder();
-        var eng = CreateEngine(line => logs.AppendLine(line), selSnapshot, cellWriter);
+        var directCad = new AcadComCanvas(null!, HdmPlotConfig.Load());
+        var eng = CreateEngine(line => logs.AppendLine(line), selSnapshot, cellWriter, directCad);
         var val = eng.Evaluate(code);
+        directCad.SaveOrFinish(null);
         if (!val.IsUndefined() && !val.IsNull()) logs.AppendLine($"[返回值] {val}");
         return logs.Length > 0 ? logs.ToString() : "✅ 脚本执行成功（无控制台输出）。";
     }
