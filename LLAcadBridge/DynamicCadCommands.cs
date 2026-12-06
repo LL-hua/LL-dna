@@ -43,7 +43,7 @@ public static class DynamicCadCommands
             }
             if (newCmds.Count == 0) return _loadedCmds.Count;
 
-            var ab = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("LL_DynCadCmds_" + Guid.NewGuid().ToString("N")[..6]), AssemblyBuilderAccess.Run);
+            var ab = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("LL_DynCadCmds_" + Guid.NewGuid().ToString("N").Substring(0, 6)), AssemblyBuilderAccess.Run);
             var tb = ab.DefineDynamicModule("M").DefineType("Host", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
             var attrCtor = typeof(CommandMethodAttribute).GetConstructor(new[] { typeof(string) })!;
             var dispatchMi = typeof(DynamicCadCommands).GetMethod(nameof(Dispatch), BindingFlags.Public | BindingFlags.Static)!;
