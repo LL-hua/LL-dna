@@ -87,6 +87,8 @@ public class JsStudioForm : Form
             new("LL.js.cad.AddLine", "AddLine", "AddLine(x1, y1, x2, y2, layer)", "绘制一条二维直线到指定图层", false),
             new("LL.js.cad.AddPolyline", "AddPolyline", "AddPolyline(pts, layer, closed)", "绘制多段线（pts 为 [[x1,y1],[x2,y2],...] 二维数组）", false),
             new("LL.js.cad.AddText", "AddText", "AddText(text, x, y, height, layer, rotDeg, align)", "添加工程单行文字（align: 0左下 1底居中 2右下 4正中心）", false),
+            new("LL.js.cad.pickPoint", "pickPoint", "pickPoint(prompt)", "在 AutoCAD 屏幕交互点选坐标，返回 {x, y, z}（按ESC返回null）", false),
+            new("LL.js.cad.getSelection", "getSelection", "getSelection()", "获取 AutoCAD 当前选中图元对象数组（line/pline/circle/point/text）", false),
             new("LL.js.excel.getSelection", "getSelection", "getSelection()", "获取当前 Excel 鼠标选区二维数组 rows[r][c]", false),
             new("LL.js.excel.setCell", "setCell", "setCell(rowOff, colOff, val)", "相对于选区左上角偏移 (rowOff, colOff) 写入单元格值", false),
             new("LL.js.hdm.projects", "projects", "projects()", "获取当前已加载的所有横断面项目名称数组", false),

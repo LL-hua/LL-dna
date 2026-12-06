@@ -5,7 +5,11 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Text;
+using System.IO.Pipes;
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 using ExcelDna.Integration;
 using hengduanmian;
 using Jint;
@@ -46,6 +50,9 @@ public static class JsScriptingEngine
         string fnFile = Path.Combine(dir, "function.js");
         if (!File.Exists(fnFile))
             File.WriteAllText(fnFile, "// 专属 Excel 公式库：此文件内的 function 会自动注册为 Excel 原生顶级公式！\n// @desc 根据正交宽度与斜交角度(度)计算涵洞斜长\nfunction hanChang(kuanDu, xieJiaoDeg) {\n    return Number(kuanDu || 0) / Math.cos(Number(xieJiaoDeg || 0) * Math.PI / 180.0);\n}\n", new UTF8Encoding(false));
+        string cadCmdFile = Path.Combine(dir, "cad_commands.js");
+        if (!File.Exists(cadCmdFile))
+            File.WriteAllText(cadCmdFile, "// AutoCAD 自定义原生命令库：在 CAD 命令行直接输入命令名即可执行（修改后在 CAD 输入 LL_RELOAD 刷新）\n// @cad_cmd LL_ZB 连续点选屏幕标注测量坐标(X北/Y东)\nfunction LL_ZB() {\n    while (true) {\n        var pt = LL.js.cad.pickPoint("请点击标注点 (按ESC结束):");\n        if (!pt) break;\n        LL.js.cad.AddText("X=" + pt.y.toFixed(3) + " Y=" + pt.x.toFixed(3), pt.x, pt.y, 2.5, "坐标标注", 0, 0);\n    }\n}\n", new UTF8Encoding(false));
         return dir;
     }
 
@@ -152,8 +159,16 @@ public static class JsScriptingEngine
         };
         eng.SetValue("LL", TypeReference.CreateTypeReference<LL>(eng));
         eng.SetValue("__ll_js_bridge", jsApi);
+        eng.SetValue("__ll_pick_pt", new Func<string, object?>(pr => {
+            string? raw = AcadBridgeClient.PickPointJson(string.IsNullOrWhiteSpace(pr) ? "\n请指定点: " : "\n" + pr + " ");
+            if (string.IsNullOrEmpty(raw)) return null;
+            using var doc = JsonDocument.Parse(raw);
+            if (!doc.RootElement.TryGetProperty("ok", out var ok) || !ok.GetBoolean()) return null;
+            return new { x = doc.RootElement.GetProperty("x").GetDouble(), y = doc.RootElement.GetProperty("y").GetDouble(), z = doc.RootElement.GetProperty("z").GetDouble() };
+        }));
+        eng.SetValue("__ll_get_sel", new Func<string>(() => AcadBridgeClient.GetSelectionJson() ?? "{\"ok\":false,\"entities\":[]}"));
         eng.SetValue("ApiHelpText", ApiHelpText);
-        eng.Execute("LL.js = __ll_js_bridge;");
+        eng.Execute("LL.js = __ll_js_bridge; LL.js.cad.pickPoint = __ll_pick_pt; LL.js.cad.getSelection = () => JSON.parse(__ll_get_sel()).entities;");
         return eng;
     }
 
@@ -198,5 +213,44 @@ public static class JsScriptingEngine
             return eng.Evaluate(scriptOrExpr).ToObject() ?? "";
         }
         catch (Exception ex) { return "#JS_ERR: " + ex.Message; }
+    }
+
+    private static bool _hostStarted = false;
+    public static void StartCadHostPipeServer()
+    {
+        if (_hostStarted) return;
+        _hostStarted = true;
+        Task.Run(async () =>
+        {
+            while (true)
+            {
+                try
+                {
+                    using var server = new NamedPipeServerStream("LL_EXCEL_JS_HOST", PipeDirection.InOut, 4, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                    await server.WaitForConnectionAsync();
+                    using var reader = new StreamReader(server, Encoding.UTF8, false, 4096, true);
+                    using var writer = new StreamWriter(server, new UTF8Encoding(false), 4096, true) { AutoFlush = true };
+                    string? cmdName = await reader.ReadLineAsync();
+                    if (string.IsNullOrWhiteSpace(cmdName)) continue;
+                    string reply = ExecuteCadCommand(cmdName.Trim());
+                    await writer.WriteLineAsync(reply);
+                }
+                catch { await Task.Delay(100); }
+            }
+        });
+    }
+
+    private static string ExecuteCadCommand(string cmdName)
+    {
+        try
+        {
+            string dir = GetScriptsDir();
+            var eng = CreateEngine();
+            foreach (string file in Directory.GetFiles(dir, "*.js"))
+                eng.Execute(File.ReadAllText(file, Encoding.UTF8));
+            eng.Invoke(cmdName);
+            return $"[LL-excel] 命令 {cmdName} 执行完成。";
+        }
+        catch (Exception ex) { return $"[LL-excel] {cmdName} 执行出错: {ex.Message}"; }
     }
 }

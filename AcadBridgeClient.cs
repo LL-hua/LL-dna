@@ -7,12 +7,79 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using ExcelDna.Integration;
+using Microsoft.Win32;
 
 namespace LLexcel;
 
 public static class AcadBridgeClient
 {
     private const string PipeName = "LL_ACAD_BRIDGE";
+
+    private static string GetXllDir()
+    {
+        try
+        {
+            string? d = Path.GetDirectoryName(ExcelDnaUtil.XllPath);
+            if (!string.IsNullOrEmpty(d) && Directory.Exists(d)) return d;
+        }
+        catch { }
+        return AppDomain.CurrentDomain.BaseDirectory;
+    }
+
+    public static (string net48Path, string net8Path) ExtractBridgeDllsToXllDir()
+    {
+        string dir = GetXllDir();
+        var asm = Assembly.GetExecutingAssembly();
+        string p48 = Path.Combine(dir, "LLAcadBridge_net48.dll");
+        string p8 = Path.Combine(dir, "LLAcadBridge_net8.dll");
+        void ExtractOne(string suffix, string targetPath)
+        {
+            string? resName = asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
+            if (resName == null) return;
+            using var s = asm.GetManifestResourceStream(resName)!;
+            if (File.Exists(targetPath) && new FileInfo(targetPath).Length == s.Length) return;
+            using var fs = File.Create(targetPath);
+            s.CopyTo(fs);
+        }
+        ExtractOne("LLAcadBridge_net48.dll", p48);
+        ExtractOne("LLAcadBridge_net8.dll", p8);
+        return (p48, p8);
+    }
+
+    public static int RegisterAutoLoadInRegistry()
+    {
+        int count = 0;
+        try
+        {
+            var (p48, p8) = ExtractBridgeDllsToXllDir();
+            using var acadRoot = Registry.CurrentUser.OpenSubKey(@"Software\Autodesk\AutoCAD", writable: true);
+            if (acadRoot == null) return 0;
+            foreach (string verKeyName in acadRoot.GetSubKeyNames())
+            {
+                if (!verKeyName.StartsWith("R", StringComparison.OrdinalIgnoreCase)) continue;
+                double.TryParse(verKeyName[1..], out double rVer);
+                string targetDll = rVer >= 25.0 ? p8 : p48;
+                if (!File.Exists(targetDll)) continue;
+
+                using var verKey = acadRoot.OpenSubKey(verKeyName, writable: true);
+                if (verKey == null) continue;
+                foreach (string prodKeyName in verKey.GetSubKeyNames())
+                {
+                    using var appsKey = verKey.OpenSubKey(prodKeyName + @"\Applications", writable: true);
+                    if (appsKey == null) continue;
+                    using var appKey = appsKey.CreateSubKey("LL_AcadBridge");
+                    appKey.SetValue("DESCRIPTION", "LL-excel AutoCAD 实时事务与自定义命令桥梁", RegistryValueKind.String);
+                    appKey.SetValue("LOADCTRLS", 2, RegistryValueKind.DWord); // 2 = 随 AutoCAD 启动自动加载
+                    appKey.SetValue("MANAGED", 1, RegistryValueKind.DWord);
+                    appKey.SetValue("LOADER", targetDll, RegistryValueKind.String);
+                    count++;
+                }
+            }
+        }
+        catch { }
+        return count;
+    }
 
     private static string? SendRaw(string jsonPayload, int timeoutMs = 1500)
     {
@@ -35,6 +102,9 @@ public static class AcadBridgeClient
 
         try
         {
+            var (p48, p8) = ExtractBridgeDllsToXllDir();
+            RegisterAutoLoadInRegistry();
+
             dynamic acad = autocadexcel.myutiles.GetObject("AutoCAD.Application");
             if (acad?.ActiveDocument == null) return false;
 
@@ -43,18 +113,8 @@ public static class AcadBridgeClient
             int dot = verStr.IndexOf('.');
             if (dot > 0) int.TryParse(verStr[..dot], out majorVer);
 
-            // AutoCAD 2025+ (majorVer >= 25) 使用 net8.0 桥接 DLL；2013~2024 使用 net48 桥接 DLL
-            string resSuffix = majorVer >= 25 ? "LLAcadBridge_net8.dll" : "LLAcadBridge_net48.dll";
-            var asm = Assembly.GetExecutingAssembly();
-            string? resName = asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith(resSuffix, StringComparison.OrdinalIgnoreCase));
-            if (resName == null) return false;
-
-            string tempDir = Path.Combine(Path.GetTempPath(), "LLexcel_Bridge");
-            Directory.CreateDirectory(tempDir);
-            string dllPath = Path.Combine(tempDir, resSuffix);
-            using (var s = asm.GetManifestResourceStream(resName)!)
-            using (var fs = File.Create(dllPath))
-                s.CopyTo(fs);
+            string dllPath = majorVer >= 25 ? p8 : p48;
+            if (!File.Exists(dllPath)) return false;
 
             string escaped = dllPath.Replace("\\", "/");
             acad.ActiveDocument.SendCommand($"(command \"_NETLOAD\" \"{escaped}\")\n");

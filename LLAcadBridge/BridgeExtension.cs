@@ -26,7 +26,7 @@ namespace LLAcadBridge;
 public sealed class BridgeExtension : IExtensionApplication
 {
     private CancellationTokenSource? _cts;
-    public void Initialize() { _cts = new CancellationTokenSource(); Task.Run(() => PipeServerLoop(_cts.Token)); }
+    public void Initialize() { DynamicCadCommands.LoadFromScriptsDir(); _cts = new CancellationTokenSource(); Task.Run(() => PipeServerLoop(_cts.Token)); }
     public void Terminate() => _cts?.Cancel();
 
     private static string ToJson(System.Object obj) =>

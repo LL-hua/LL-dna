@@ -480,6 +480,8 @@ namespace hdm
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
             IntelliSenseServer.Install();
             LLexcel.JsScriptingEngine.RegisterFunctionJs();
+            LLexcel.JsScriptingEngine.StartCadHostPipeServer();
+            LLexcel.AcadBridgeClient.RegisterAutoLoadInRegistry();
 
             var projs = HdmProjectManager.GetAvailableProjectNames();
             if (projs.Count > 0)
