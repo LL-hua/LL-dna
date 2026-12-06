@@ -63,6 +63,61 @@ function LL_ZB() {
     }
 }
 """, new UTF8Encoding(false));
+        string dtsFile = Path.Combine(dir, "ll.d.ts");
+        if (!File.Exists(dtsFile))
+            File.WriteAllText(dtsFile, """
+// VS Code 智能提示与中文参数注释声明文件（自动生成，无需修改）
+declare namespace LL {
+    /** 将数字里程转换为 K85+525.500 格式字符串 */
+    function hua_Num2K(k: number): string;
+    /** 将 K85+525.5 格式桩号字符串解析为数字里程 */
+    function hua_K2Num(kStr: string): number;
+    /** 计算封闭多边形面积（pts 为 [[x1,y1],[x2,y2],...]） */
+    function hua_PolygonArea(pts: number[][]): number;
+    /** 已知折线点集与X求对应插值Y */
+    function FromXgetY(pts: number[][], x: number): number;
+
+    namespace js {
+        /** 输出调试文本到工作台底部控制台 */
+        function log(msg: any): void;
+        /** 调用自定义绘图函数 fnName(canvas) 直接在 AutoCAD 中出图 */
+        function drawCad(fnName: string): void;
+        /** 调用自定义绘图函数 fnName(canvas) 导出为标准 DXF 文件 */
+        function exportDxf(outPath: string, fnName: string): void;
+        /** 调用自定义绘图函数 fnName(canvas) 导出为 SVG 矢量图 */
+        function exportSvg(outPath: string, fnName: string): void;
+
+        namespace cad {
+            /** 创建或切换 CAD 图层（aciColor: 1红 2黄 3绿 4青 5蓝 7白） */
+            function EnsureLayer(name: string, aciColor: number): void;
+            /** 绘制一条二维直线到指定图层 */
+            function AddLine(x1: number, y1: number, x2: number, y2: number, layer?: string): void;
+            /** 绘制多段线（pts 为 [[x1,y1],[x2,y2],...] 二维数组） */
+            function AddPolyline(pts: number[][], layer?: string, closed?: boolean): void;
+            /** 添加工程单行文字（align: 0左下 1底居中 2右下 4正中心） */
+            function AddText(text: string, x: number, y: number, height: number, layer?: string, rotDeg?: number, align?: number): void;
+            /** 在 AutoCAD 屏幕交互点选坐标，返回 {x, y, z}（按 ESC 返回 null） */
+            function pickPoint(prompt?: string): { x: number; y: number; z: number } | null;
+            /** 获取 AutoCAD 当前选中图元对象数组 */
+            function getSelection(): Array<{ type: string; layer: string; [key: string]: any }>;
+        }
+
+        namespace excel {
+            /** 获取当前 Excel 鼠标选区二维数组 rows[r][c] */
+            function getSelection(): any[][];
+            /** 相对于选区左上角偏移 (rowOff, colOff) 写入单元格值 */
+            function setCell(rowOff: number, colOff: number, val: any): void;
+        }
+
+        namespace hdm {
+            /** 获取当前已加载的所有横断面项目与路线名称数组 */
+            function projects(): string[];
+            /** 计算指定项目与桩号的填挖清表面积及中桩设计高程 */
+            function compute(projName: string, station: number): { Success: boolean; Error: string; FillArea: number; CutArea: number; ClearArea: number; CenterY: number };
+        }
+    }
+}
+""", new UTF8Encoding(false));
         return dir;
     }
 
