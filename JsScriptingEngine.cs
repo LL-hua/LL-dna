@@ -144,7 +144,7 @@ declare namespace LL {
     private static object BuildGeoApi() => new
     {
         k2str = new Func<double, string>(k => LL.hua_Num2K(k)),
-        str2k = new Func<string, double>(s => LL.hua_K2Num(s)),
+        str2k = new Func<string, double>(s => double.Parse(Regex.Replace(s, "^[A-Za-z]+", "").Replace("+", ""))),
         polyArea = new Func<double[][], double>(pts => LL.hua_PolygonArea(To2D(pts))),
         interpY = new Func<double[][], double, double>((pts, x) => LL.FromXgetY(To2D(pts), x))
     };
