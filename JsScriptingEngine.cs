@@ -117,11 +117,12 @@ function LL_ZB() {
         try
         {
             if (string.IsNullOrEmpty(_funcFilePath) || !File.Exists(_funcFilePath)) return "#ERR: 找不到 function.js";
-            var eng = CreateEngine();
+            var eng = new Engine(opts => opts.TimeoutInterval(TimeSpan.FromSeconds(5)).LimitRecursion(64));
+            eng.SetValue("LL", TypeReference.CreateTypeReference<LL>(eng));
             eng.Execute(File.ReadAllText(_funcFilePath, Encoding.UTF8));
             return eng.Invoke(fnName, rawArgs.Select(v => (v is ExcelMissing || v is ExcelEmpty) ? (object)0.0 : v).ToArray()).ToObject() ?? "";
         }
-        catch (Exception ex) { return "#JS_ERR: " + ex.Message; }
+        catch (Exception ex) { return $"#JS公式[{fnName}]错误: {ex.Message}"; }
     }
 
     private static Engine CreateEngine(Action<string>? logger = null, object[,]? selSnapshot = null, Action<int, int, object>? cellWriter = null, AcadComCanvas? directCad = null)

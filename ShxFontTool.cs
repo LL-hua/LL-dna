@@ -28,39 +28,19 @@ public sealed class ShxFontTool
 
     public static ShxFontTool? TryLoad()
     {
-        var dirs = new List<string> { AppDomain.CurrentDomain.BaseDirectory, Directory.GetCurrentDirectory() };
-        try { string? xd = Path.GetDirectoryName(ExcelDna.Integration.ExcelDnaUtil.XllPath); if (!string.IsNullOrEmpty(xd)) dirs.Add(xd); } catch { }
-        string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        if (!string.IsNullOrEmpty(pf) && Directory.Exists(Path.Combine(pf, "Autodesk")))
+        var tool = new ShxFontTool(Array.Empty<string>());
+        try
         {
-            try { foreach (var d in Directory.GetDirectories(Path.Combine(pf, "Autodesk"), "AutoCAD*")) dirs.Add(Path.Combine(d, "Fonts")); } catch { }
-        }
-        var files = new List<string>();
-        foreach (var d in dirs.Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            if (!Directory.Exists(d)) continue;
-            foreach (var fn in new[] { "HZ.SHX", "gbcbig.shx", "hztxt.shx" })
+            var asm = System.Reflection.Assembly.GetExecutingAssembly();
+            string? res = asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith("HZ.SHX", StringComparison.OrdinalIgnoreCase));
+            if (res != null)
             {
-                string p = Path.Combine(d, fn);
-                if (File.Exists(p) && !files.Contains(p, StringComparer.OrdinalIgnoreCase)) files.Add(p);
+                using var ms = new MemoryStream();
+                asm.GetManifestResourceStream(res)!.CopyTo(ms);
+                tool.ParseShxData(ms.ToArray());
             }
         }
-        var tool = new ShxFontTool(files.ToArray());
-        if (tool.GlyphCount < 16)
-        {
-            try
-            {
-                var asm = System.Reflection.Assembly.GetExecutingAssembly();
-                string? res = asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith("HZ.SHX", StringComparison.OrdinalIgnoreCase));
-                if (res != null)
-                {
-                    using var ms = new MemoryStream();
-                    asm.GetManifestResourceStream(res)!.CopyTo(ms);
-                    tool.ParseShxData(ms.ToArray());
-                }
-            }
-            catch { }
-        }
+        catch { }
         return tool.GlyphCount >= 16 ? tool : null;
     }
 

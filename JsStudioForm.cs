@@ -181,6 +181,8 @@ public class JsStudioForm : Form
         _txtOutput.Text = $"✅ 已保存：{name} ({DateTime.Now:HH:mm:ss})" + (reg > 0 ? $"  |  🎉 已注册 {reg} 个原生 Excel 公式！" : "");
     }
 
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData) { if (keyData == Keys.Return && _txtCode.Focused && !_popupPanel.Visible) { int p = _txtCode.SelectionStart; _txtCode.SelectedText = "\r\n"; _txtCode.SelectionStart = p + 2; return true; } return base.ProcessCmdKey(ref msg, keyData); }
+
     private void RunCurrentScript()
     {
         SaveCurrentScript();
