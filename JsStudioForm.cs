@@ -70,38 +70,14 @@ public class JsStudioForm : Form
         RefreshScriptList("function.js");
         _txtOutput.Text = JsScriptingEngine.ApiHelpText;
     }
-    private static List<ApiItem> BuildApiCatalog()
-    {
-        var list = new List<ApiItem>
-        {
-            new("LL", "LL", "LL", "LL-excel 全局工程计算与二次开发根命名空间", true),
-            new("LL.js", "js", "LL.js", "二次开发脚本接口（CAD绘图 / Excel读写 / 横断面算量）", true),
-            new("LL.js.cad", "cad", "LL.js.cad", "AutoCAD 实时绘图事务接口（直线/多段线/文字/图层）", true),
-            new("LL.js.excel", "excel", "LL.js.excel", "Excel 工作表选区读取与单元格写入接口", true),
-            new("LL.js.hdm", "hdm", "LL.js.hdm", "公路横断面算量引擎接口", true),
-            new("LL.js.log", "log", "log(msg)", "输出调试文本到下方控制台窗口", false),
-            new("LL.js.drawCad", "drawCad", "drawCad(fnName)", "调用自定义绘图函数 fnName(canvas) 直接在 AutoCAD 中出图", false),
-            new("LL.js.exportDxf", "exportDxf", "exportDxf(outPath, fnName)", "调用自定义绘图函数 fnName(canvas) 导出为标准 DXF 文件", false),
-            new("LL.js.exportSvg", "exportSvg", "exportSvg(outPath, fnName)", "调用自定义绘图函数 fnName(canvas) 导出为 SVG 矢量图", false),
-            new("LL.js.cad.EnsureLayer", "EnsureLayer", "EnsureLayer(name, aciColor)", "创建或切换 CAD 图层（aciColor: 1红 2黄 3绿 4青 5蓝 7白）", false),
-            new("LL.js.cad.AddLine", "AddLine", "AddLine(x1, y1, x2, y2, layer)", "绘制一条二维直线到指定图层", false),
-            new("LL.js.cad.AddPolyline", "AddPolyline", "AddPolyline(pts, layer, closed)", "绘制多段线（pts 为 [[x1,y1],[x2,y2],...] 二维数组）", false),
-            new("LL.js.cad.AddText", "AddText", "AddText(text, x, y, height, layer, rotDeg, align)", "添加工程单行文字（align: 0左下 1底居中 2右下 4正中心）", false),
-            new("LL.js.cad.pickPoint", "pickPoint", "pickPoint(prompt)", "在 AutoCAD 屏幕交互点选坐标，返回 {x, y, z}（按ESC返回null）", false),
-            new("LL.js.cad.getSelection", "getSelection", "getSelection()", "获取 AutoCAD 当前选中图元对象数组（line/pline/circle/point/text）", false),
-            new("LL.js.excel.getSelection", "getSelection", "getSelection()", "获取当前 Excel 鼠标选区二维数组 rows[r][c]", false),
-            new("LL.js.excel.setCell", "setCell", "setCell(rowOff, colOff, val)", "相对于选区左上角偏移 (rowOff, colOff) 写入单元格值", false),
-            new("LL.js.hdm.projects", "projects", "projects()", "获取当前已加载的所有横断面项目名称数组", false),
-            new("LL.js.hdm.compute", "compute", "compute(projName, station)", "计算指定项目与桩号的填挖清表面积及中桩设计高程", false)
-        };
-        foreach (var m in typeof(LL).GetMethods(BindingFlags.Public | BindingFlags.Static))
-        {
-            if (m.IsSpecialName) continue;
-            string args = string.Join(", ", m.GetParameters().Select(p => p.Name ?? "arg"));
-            list.Add(new ApiItem($"LL.{m.Name}", m.Name, $"{m.Name}({args})", $"LL 核心工程函数 · 返回 {m.ReturnType.Name}", false));
-        }
-        return list;
-    }
+    private static List<ApiItem> BuildApiCatalog() => new() {
+        new("LL","LL","LL","LL-excel 工程计算与 CAD/Excel 双向脚本根对象",true), new("LL.cad","cad","LL.cad","AutoCAD 实时绘图与屏幕交互接口",true), new("LL.excel","excel","LL.excel","Excel 工作表选区读取与单元格写入接口",true), new("LL.hdm","hdm","LL.hdm","公路平纵横算量与坐标正反算接口",true), new("LL.geo","geo","LL.geo","桩号转换、多边形面积与几何插值工具",true),
+        new("LL.log","log","log(msg)","输出调试文本到工作台控制台",false), new("LL.drawCad","drawCad","drawCad(fnName)","调用 fnName(canvas) 在 AutoCAD 中出图",false), new("LL.exportDxf","exportDxf","exportDxf(path, fnName)","调用 fnName(canvas) 导出 DXF",false), new("LL.exportSvg","exportSvg","exportSvg(path, fnName)","调用 fnName(canvas) 导出 SVG",false),
+        new("LL.cad.layer","layer","layer(name, color)","创建/切换 CAD 图层",false), new("LL.cad.line","line","line(x1, y1, x2, y2, layer)","绘制二维直线",false), new("LL.cad.pline","pline","pline(pts, layer, closed)","绘制多段线",false), new("LL.cad.text","text","text(txt, x, y, h, layer, rot, align)","添加单行文字",false), new("LL.cad.pickPoint","pickPoint","pickPoint(prompt)","CAD 屏幕点选坐标返回 {x,y,z}",false), new("LL.cad.selection","selection","selection()","获取 CAD 当前选中图元数组",false),
+        new("LL.excel.selection","selection","selection()","获取 Excel 当前选区二维数组",false), new("LL.excel.setCell","setCell","setCell(rOff, cOff, val)","相对选区左上角偏移写入单元格",false),
+        new("LL.hdm.projects","projects","projects()","获取已加载项目与路线名数组",false), new("LL.hdm.compute","compute","compute(proj, k)","计算桩号填挖清表面积与高程",false), new("LL.hdm.k2xy","k2xy","k2xy(proj, k, b, z)","坐标正算 [X, Y, 方位角]",false), new("LL.hdm.xy2k","xy2k","xy2k(proj, x, y)","坐标反算 [K, B]",false), new("LL.hdm.centerH","centerH","centerH(proj, k)","计算设计中桩高程",false),
+        new("LL.geo.k2str","k2str","k2str(k)","数字里程转 K85+525.500",false), new("LL.geo.str2k","str2k","str2k(kStr)","桩号字符串转数字里程",false), new("LL.geo.polyArea","polyArea","polyArea(pts)","计算多边形面积",false), new("LL.geo.interpY","interpY","interpY(pts, x)","折线线性插值求 Y",false)
+    };
 
     private string ExtractLeftToken()
     {
