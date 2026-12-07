@@ -122,7 +122,7 @@ declare namespace LL {
                 for (int i = 0; i < args.Length; i++) { il.Emit(OpCodes.Dup); il.Emit(OpCodes.Ldc_I4, i); il.Emit(OpCodes.Ldarg, i); il.Emit(OpCodes.Stelem_Ref); }
                 il.Emit(OpCodes.Call, invoke); il.Emit(OpCodes.Ret);
                 fnAttrs.Add(new ExcelFunctionAttribute { Name = fn, Category = "刘建华JS公式", Description = desc });
-                argAttrs.Add(args.Select(a => (object)new List<object> { new ExcelArgumentAttribute { Name = a.Split('|')[0], Description = a.Contains('|') ? a.Split('|')[1] : $"参数 {a}" } }).ToList());
+                for (int i = 0; i < args.Length; i++) mb.DefineParameter(i + 1, ParameterAttributes.None, args[i].Split('|')[0]); argAttrs.Add(args.Select(a => (object)new ExcelArgumentAttribute { Name = a.Split('|')[0], Description = a.Contains('|') ? a.Split('|')[1] : $"参数 {a}" }).ToList());
                 _registeredNames.Add(fn);
             }
             var built = tb.CreateType();
