@@ -1,164 +1,145 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using System.IO;
-using System.IO.Pipes;
-using System.Linq;
 using System.Reflection;
-using System.Text;
+using System.Runtime.InteropServices;
 using System.Text.Json;
-using System.Threading;
-using ExcelDna.Integration;
-using Microsoft.Win32;
 
 namespace LLexcel;
 
-    public static class AcadBridgeClient
+public static class AcadBridgeClient
 {
-    private const string PipeName = "LL_ACAD_BRIDGE";
+    [DllImport("oleaut32.dll", PreserveSig = false)]
+    private static extern void GetActiveObject(ref Guid rclsid, IntPtr pvReserved, [MarshalAs(UnmanagedType.IUnknown)] out object ppunk);
 
-    private static string GetXllDir()
+    [DllImport("ole32.dll")]
+    private static extern int CLSIDFromProgID([MarshalAs(UnmanagedType.LPWStr)] string lpszProgID, out Guid pclsid);
+
+    private static object? GetActiveAcadApp()
     {
         try
         {
-            string? d = Path.GetDirectoryName(ExcelDnaUtil.XllPath);
-            if (!string.IsNullOrEmpty(d) && Directory.Exists(d)) return d;
-        }
-        catch { }
-        return AppDomain.CurrentDomain.BaseDirectory;
-    }
-
-    public static (string net48Path, string net8Path) ExtractBridgeDllsToXllDir()
-    {
-        string dir = GetXllDir();
-        var asm = Assembly.GetExecutingAssembly();
-        string p48 = Path.Combine(dir, "LLAcadBridge_net48.dll");
-        string p8 = Path.Combine(dir, "LLAcadBridge_net8.dll");
-        void ExtractOne(string suffix, string targetPath)
-        {
-            string? resName = asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
-            if (resName == null) return;
-            using var s = asm.GetManifestResourceStream(resName)!;
-            if (File.Exists(targetPath) && new FileInfo(targetPath).Length == s.Length) return;
-            using var fs = File.Create(targetPath);
-            s.CopyTo(fs);
-        }
-        ExtractOne("LLAcadBridge_net48.dll", p48);
-        ExtractOne("LLAcadBridge_net8.dll", p8);
-        ExtractOne("LLAcadBridge_net48_Jint.dll", Path.Combine(dir, "Jint.dll"));
-        return (p48, p8);
-    }
-
-    public static int RegisterAutoLoadInRegistry()
-    {
-        int count = 0;
-        try
-        {
-            var (p48, p8) = ExtractBridgeDllsToXllDir();
-            using var acadRoot = Registry.CurrentUser.OpenSubKey(@"Software\Autodesk\AutoCAD", writable: true);
-            if (acadRoot == null) return 0;
-            foreach (string verKeyName in acadRoot.GetSubKeyNames())
-            {
-                if (!verKeyName.StartsWith("R", StringComparison.OrdinalIgnoreCase)) continue;
-                double.TryParse(verKeyName[1..], out double rVer);
-                string targetDll = rVer >= 25.0 ? p8 : p48;
-                if (!File.Exists(targetDll)) continue;
-
-                using var verKey = acadRoot.OpenSubKey(verKeyName, writable: true);
-                if (verKey == null) continue;
-                foreach (string prodKeyName in verKey.GetSubKeyNames())
-                {
-                    using var appsKey = verKey.OpenSubKey(prodKeyName + @"\Applications", writable: true);
-                    if (appsKey == null) continue;
-                    using var appKey = appsKey.CreateSubKey("LL_AcadBridge");
-                    appKey.SetValue("DESCRIPTION", "LL-excel AutoCAD 实时事务与自定义命令桥梁", RegistryValueKind.String);
-                    appKey.SetValue("LOADCTRLS", 2, RegistryValueKind.DWord); // 2 = 随 AutoCAD 启动自动加载
-                    appKey.SetValue("MANAGED", 1, RegistryValueKind.DWord);
-                    appKey.SetValue("LOADER", targetDll, RegistryValueKind.String);
-                    count++;
-                }
-            }
-        }
-        catch { }
-        return count;
-    }
-
-    private static string? SendRaw(string jsonPayload, int timeoutMs = 1500)
-    {
-        try
-        {
-            using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut);
-            client.Connect(timeoutMs);
-            using var writer = new StreamWriter(client, new UTF8Encoding(false), 65536, true) { AutoFlush = true };
-            using var reader = new StreamReader(client, Encoding.UTF8, false, 65536, true);
-            writer.WriteLine(jsonPayload);
-            return reader.ReadLine();
+            if (CLSIDFromProgID("AutoCAD.Application", out Guid clsid) != 0) return null;
+            GetActiveObject(ref clsid, IntPtr.Zero, out object app);
+            return app;
         }
         catch { return null; }
     }
 
-    public static bool EnsureBridgeLoaded()
+    private static object? Call(object target, string name, params object?[] args)
+        => target.GetType().InvokeMember(name, BindingFlags.InvokeMethod, null, target, args);
+
+    private static object? Get(object target, string name)
+        => target.GetType().InvokeMember(name, BindingFlags.GetProperty, null, target, null);
+
+    private static void Set(object target, string name, object? val)
+        => target.GetType().InvokeMember(name, BindingFlags.SetProperty, null, target, new[] { val });
+
+    public static int DrawBatch(List<Dictionary<string, object?>> cmds)
     {
-        string? pong = SendRaw("{\"action\":\"ping\"}", 250);
-        if (pong != null && pong.Contains("\"ok\":true")) return true;
+        if (cmds == null || cmds.Count == 0) return 0;
+        object app = GetActiveAcadApp() ?? throw new Exception("未检测到正在运行的 AutoCAD，请先打开 AutoCAD 图纸！");
+        object doc = Get(app, "ActiveDocument") ?? throw new Exception("AutoCAD 中没有打开的图纸！");
+        object ms = Get(doc, "ModelSpace")!;
+        object layers = Get(doc, "Layers")!;
 
-        try
+        int count = 0;
+        foreach (var c in cmds)
         {
-            var (p48, p8) = ExtractBridgeDllsToXllDir();
-            RegisterAutoLoadInRegistry();
-
-            dynamic acad = autocadexcel.myutiles.GetObject("AutoCAD.Application");
-            if (acad?.ActiveDocument == null) return false;
-
-            string verStr = Convert.ToString(acad.Version) ?? "24.0";
-            int majorVer = 24;
-            int dot = verStr.IndexOf('.');
-            if (dot > 0) int.TryParse(verStr[..dot], out majorVer);
-
-            string dllPath = majorVer >= 25 ? p8 : p48;
-            if (!File.Exists(dllPath)) return false;
-
-            string escaped = dllPath.Replace("\\", "/");
-            acad.ActiveDocument.SendCommand($"(command \"_NETLOAD\" \"{escaped}\")\n");
-
-            for (int i = 0; i < 20; i++)
+            string cmd = c.TryGetValue("cmd", out var v) ? (v?.ToString() ?? "").ToLowerInvariant() : "";
+            string layer = c.TryGetValue("layer", out var lv) && !string.IsNullOrWhiteSpace(lv?.ToString()) ? lv!.ToString()! : "0";
+            if (cmd == "layer")
             {
-                Thread.Sleep(120);
-                pong = SendRaw("{\"action\":\"ping\"}", 200);
-                if (pong != null && pong.Contains("\"ok\":true")) return true;
+                string ln = c.TryGetValue("name", out var nv) ? nv?.ToString() ?? "0" : "0";
+                object ly = Call(layers, "Add", ln)!;
+                if (c.TryGetValue("color", out var cv) && cv != null) Set(ly, "Color", Convert.ToInt32(cv));
+                count++;
+            }
+            else if (cmd == "line")
+            {
+                double[] p1 = { Convert.ToDouble(c["x1"]), Convert.ToDouble(c["y1"]), 0 };
+                double[] p2 = { Convert.ToDouble(c["x2"]), Convert.ToDouble(c["y2"]), 0 };
+                object ent = Call(ms, "AddLine", p1, p2)!;
+                Set(ent, "Layer", layer);
+                count++;
+            }
+            else if (cmd == "circle")
+            {
+                double[] pt = { Convert.ToDouble(c["x"]), Convert.ToDouble(c["y"]), 0 };
+                object ent = Call(ms, "AddCircle", pt, Convert.ToDouble(c["r"]))!;
+                Set(ent, "Layer", layer);
+                count++;
+            }
+            else if (cmd == "point")
+            {
+                double[] pt = { Convert.ToDouble(c["x"]), Convert.ToDouble(c["y"]), c.TryGetValue("z", out var zv) && zv != null ? Convert.ToDouble(zv) : 0 };
+                object ent = Call(ms, "AddPoint", pt)!;
+                Set(ent, "Layer", layer);
+                count++;
+            }
+            else if (cmd == "pline" && c.TryGetValue("points", out var ptsObj) && ptsObj is IEnumerable<object> ptsEnum)
+            {
+                var flat = new List<double>();
+                foreach (var item in ptsEnum)
+                {
+                    if (item is double[] arr && arr.Length >= 2) { flat.Add(arr[0]); flat.Add(arr[1]); }
+                    else if (item is IList<object> list && list.Count >= 2) { flat.Add(Convert.ToDouble(list[0])); flat.Add(Convert.ToDouble(list[1])); }
+                }
+                if (flat.Count >= 4)
+                {
+                    object ent = Call(ms, "AddLightWeightPolyline", flat.ToArray())!;
+                    Set(ent, "Layer", layer);
+                    if (c.TryGetValue("closed", out var cl) && cl != null && Convert.ToBoolean(cl)) Set(ent, "Closed", true);
+                    count++;
+                }
+            }
+            else if (cmd == "text")
+            {
+                double[] pt = { Convert.ToDouble(c["x"]), Convert.ToDouble(c["y"]), 0 };
+                double h = c.TryGetValue("height", out var hv) && hv != null ? Convert.ToDouble(hv) : 0.35;
+                object ent = Call(ms, "AddText", c["text"]?.ToString() ?? "", pt, h)!;
+                Set(ent, "Layer", layer);
+                if (c.TryGetValue("rot", out var rv) && rv != null) Set(ent, "Rotation", Convert.ToDouble(rv) * Math.PI / 180.0);
+                count++;
             }
         }
-        catch { }
-        return false;
+        Call(doc, "Regen", 1);
+        return count;
     }
 
-    public static int DrawBatch(IEnumerable<object> cmds)
+    public static string? PickPointJson(string prompt)
     {
-        if (!EnsureBridgeLoaded()) return -1;
-        string payload = JsonSerializer.Serialize(new { action = "draw", cmds });
-        string? resp = SendRaw(payload, 15000);
-        if (string.IsNullOrEmpty(resp)) return -1;
         try
         {
-            using var doc = JsonDocument.Parse(resp);
-            if (doc.RootElement.TryGetProperty("ok", out var okEl) && okEl.GetBoolean())
-                return doc.RootElement.TryGetProperty("count", out var cEl) ? cEl.GetInt32() : 0;
+            object? app = GetActiveAcadApp();
+            if (app == null) return null;
+            object doc = Get(app, "ActiveDocument")!;
+            object util = Get(doc, "Utility")!;
+            object? res = Call(util, "GetPoint", Type.Missing, prompt);
+            if (res is double[] pt && pt.Length >= 2)
+                return JsonSerializer.Serialize(new { ok = true, x = pt[0], y = pt[1], z = pt.Length > 2 ? pt[2] : 0.0 });
         }
         catch { }
-        return -1;
+        return null;
     }
 
     public static string? GetSelectionJson()
     {
-        if (!EnsureBridgeLoaded()) return null;
-        return SendRaw("{\"action\":\"getSelection\"}", 60000);
-    }
-
-    public static string? PickPointJson(string prompt = "\n请在 AutoCAD 中指定坐标点: ")
-    {
-        if (!EnsureBridgeLoaded()) return null;
-        string payload = JsonSerializer.Serialize(new { action = "pickPoint", prompt });
-        return SendRaw(payload, 60000);
+        try
+        {
+            object? app = GetActiveAcadApp();
+            if (app == null) return null;
+            object doc = Get(app, "ActiveDocument")!;
+            object ss = Get(doc, "PickfirstSelectionSet")!;
+            int n = Convert.ToInt32(Get(ss, "Count"));
+            var list = new List<object>();
+            for (int i = 0; i < n; i++)
+            {
+                object ent = Call(ss, "Item", i)!;
+                list.Add(new { type = Get(ent, "ObjectName")?.ToString() ?? "", layer = Get(ent, "Layer")?.ToString() ?? "0" });
+            }
+            return JsonSerializer.Serialize(new { ok = true, entities = list });
+        }
+        catch { }
+        return null;
     }
 }
-
-

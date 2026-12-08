@@ -11,7 +11,6 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - name: Build Release
-        run: dotnet build LLAcadBridge/LLAcadBridge.csproj -c Release && dotnet clean LLexcel.csproj -c Release && dotnet build LLexcel.csproj -c Release
       - name: Package & Upload to Latest Release
         shell: pwsh
         env:
