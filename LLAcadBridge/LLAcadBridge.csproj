@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFrameworks>net48;net8.0-windows</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -7,19 +7,13 @@
     <PlatformTarget>x64</PlatformTarget>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
-  <ItemGroup>
-    <PackageReference Include="Jint" Version="4.1.0" />
-  </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <Reference Include="System.Web.Extensions" />
+    <PackageReference Include="Jint" Version="2.11.58" />
     <PackageReference Include="AutoCAD.NET" Version="24.3.0" ExcludeAssets="runtime" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net8.0-windows'">
+    <PackageReference Include="Jint" Version="4.1.0" />
     <PackageReference Include="AutoCAD.NET" Version="25.0.1" ExcludeAssets="runtime" />
   </ItemGroup>
-  <Target Name="EmbedJint" BeforeTargets="CoreCompile">
-    <ItemGroup>
-      <EmbeddedResource Include="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.dll'" LogicalName="%(Filename).dll" />
-    </ItemGroup>
-  </Target>
 </Project>

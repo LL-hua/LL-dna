@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
@@ -12,7 +12,7 @@ using Microsoft.Win32;
 
 namespace LLexcel;
 
-public static class AcadBridgeClient
+    public static class AcadBridgeClient
 {
     private const string PipeName = "LL_ACAD_BRIDGE";
 
@@ -44,6 +44,7 @@ public static class AcadBridgeClient
         }
         ExtractOne("LLAcadBridge_net48.dll", p48);
         ExtractOne("LLAcadBridge_net8.dll", p8);
+        ExtractOne("LLAcadBridge_net48_Jint.dll", Path.Combine(dir, "Jint.dll"));
         return (p48, p8);
     }
 
@@ -159,3 +160,5 @@ public static class AcadBridgeClient
         return SendRaw(payload, 60000);
     }
 }
+
+

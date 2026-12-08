@@ -44,8 +44,12 @@
 	<ItemGroup>
 		<EmbeddedResource Include="LLAcadBridge\bin\Release\net48\LLAcadBridge.dll" LogicalName="LLAcadBridge_net48.dll" Condition="Exists('LLAcadBridge\bin\Release\net48\LLAcadBridge.dll')" />
 		<EmbeddedResource Include="LLAcadBridge\bin\Release\net8.0-windows\LLAcadBridge.dll" LogicalName="LLAcadBridge_net8.dll" Condition="Exists('LLAcadBridge\bin\Release\net8.0-windows\LLAcadBridge.dll')" />
+<EmbeddedResource Include="LLAcadBridge\bin\Release\net48\Jint.dll" LogicalName="LLAcadBridge_net48_Jint.dll" Condition="Exists('LLAcadBridge\bin\Release\net48\Jint.dll')" />
+<EmbeddedResource Include="LLAcadBridge\bin\Release\net8.0-windows\Jint.dll" LogicalName="LLAcadBridge_net8_Jint.dll" Condition="Exists('LLAcadBridge\bin\Release\net8.0-windows\Jint.dll')" />
+<EmbeddedResource Include="LLAcadBridge\bin\Release\net8.0-windows\Acornima.dll" LogicalName="LLAcadBridge_net8_Acornima.dll" Condition="Exists('LLAcadBridge\bin\Release\net8.0-windows\Acornima.dll')" />
 	</ItemGroup>
 	<ItemGroup>
 		<EmbeddedResource Include="Resources\HZ.SHX" LogicalName="HZ.SHX" />
 	</ItemGroup>
 </Project>
+
