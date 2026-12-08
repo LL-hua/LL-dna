@@ -19,7 +19,7 @@
   </ItemGroup>
   <Target Name="EmbedJint" BeforeTargets="CoreCompile">
     <ItemGroup>
-      <EmbeddedResource Include="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)' == 'Jint' or '%(Filename)' == 'Acornima'" LogicalName="%(Filename).dll" />
+      <EmbeddedResource Include="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.dll'" LogicalName="%(Filename).dll" />
     </ItemGroup>
   </Target>
 </Project>
