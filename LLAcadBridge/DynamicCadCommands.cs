@@ -64,7 +64,7 @@ public static class DynamicCadCommands
                     if (_loadedCmds.Contains(cmd)) continue;
                     CommandCallback cb = () => RunLocalJsCommand(cmd);
                     _keepAlive.Add(cb);
-                    Utils.AddCommand("LL_EXCEL_JS", cmd, cmd, CommandFlags.Modal, cb);
+                    Utils.AddCommand("LL_EXCEL_JS", cmd, cmd, CommandFlags.Modal | CommandFlags.Session, cb);
                     _loadedCmds.Add(cmd);
                 }
             }
@@ -83,7 +83,7 @@ public static class DynamicCadCommands
             EnsureJintResolver();
             string dllDir = Path.GetDirectoryName(typeof(DynamicCadCommands).Assembly.Location) ?? "";
             string scriptsDir = Path.Combine(dllDir, "LL_Scripts");
-            var eng = new Engine(o => o.TimeoutInterval(TimeSpan.FromSeconds(30)).LimitRecursion(128));
+            var eng = new Engine(o => o.TimeoutInterval(TimeSpan.FromSeconds(30)).LimitRecursion(128).MaxStatements(50000));
 
             void WithTx(Action<Transaction, BlockTableRecord, LayerTable> act)
             {
