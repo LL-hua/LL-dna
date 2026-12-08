@@ -11,6 +11,7 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - name: Build Release
+        run: dotnet build LLexcel.csproj -c Release
       - name: Package & Upload to Latest Release
         shell: pwsh
         env:
