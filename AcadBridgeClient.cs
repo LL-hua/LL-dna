@@ -34,9 +34,18 @@ public static class AcadBridgeClient
     private static void Set(object target, string name, object? val)
         => target.GetType().InvokeMember(name, BindingFlags.SetProperty, null, target, new[] { val });
 
-    public static int DrawBatch(List<Dictionary<string, object?>> cmds)
+    public static int DrawBatch(IEnumerable<object> rawCmds)
     {
-        if (cmds == null || cmds.Count == 0) return 0;
+        if (rawCmds == null) return 0;
+        var cmds = new List<Dictionary<string, object?>>();
+        foreach (var item in rawCmds)
+        {
+            if (item is Dictionary<string, object?> d) { cmds.Add(d); continue; }
+            var map = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in item.GetType().GetProperties()) map[p.Name] = p.GetValue(item);
+            cmds.Add(map);
+        }
+        if (cmds.Count == 0) return 0;
         object app = GetActiveAcadApp() ?? throw new Exception("未检测到正在运行的 AutoCAD，请先打开 AutoCAD 图纸！");
         object doc = Get(app, "ActiveDocument") ?? throw new Exception("AutoCAD 中没有打开的图纸！");
         object ms = Get(doc, "ModelSpace")!;
